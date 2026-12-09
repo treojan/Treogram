@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Treogram Setup</title>
+<style>
+:root{
+  --bg:#0a0a0e; --card:rgba(22,22,28,.62); --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+  --text:#f5f5f7; --sub:#a1a1aa; --dim:#71717a; --ok:#4ade80; --bad:#ff4d5e;
+  --g1:#feda75; --g2:#fa7e1e; --g3:#d62976; --g4:#962fbf; --g5:#4f5bd5;
+  --grad:linear-gradient(100deg,var(--g1),var(--g2) 22%,var(--g3) 50%,var(--g4) 75%,var(--g5));
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+  font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;cursor:default}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+
+/* ── aurora background ── */
+.aurora{position:fixed;inset:0;overflow:hidden;z-index:0}
+.blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;mix-blend-mode:screen;will-change:transform}
+.b1{width:420px;height:420px;background:var(--g3);left:-120px;top:-140px;animation:drift1 18s ease-in-out infinite alternate}
+.b2{width:380px;height:380px;background:var(--g5);right:-140px;bottom:-160px;animation:drift2 22s ease-in-out infinite alternate}
+.b3{width:300px;height:300px;background:var(--g2);left:180px;bottom:-200px;opacity:.35;animation:drift3 16s ease-in-out infinite alternate}
+.b4{width:260px;height:260px;background:var(--g4);right:120px;top:-160px;opacity:.4;animation:drift1 20s ease-in-out infinite alternate-reverse}
+@keyframes drift1{to{transform:translate(120px,90px) scale(1.15)}}
+@keyframes drift2{to{transform:translate(-140px,-70px) scale(1.1)}}
+@keyframes drift3{to{transform:translate(160px,-60px) scale(1.2)}}
+.grid{position:fixed;inset:0;z-index:0;opacity:.5;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:44px 44px;mask-image:radial-gradient(ellipse 70% 60% at 30% 45%,#000 20%,transparent 75%);
+  -webkit-mask-image:radial-gradient(ellipse 70% 60% at 30% 45%,#000 20%,transparent 75%)}
+.grain{position:fixed;inset:0;z-index:1;opacity:.06;pointer-events:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+/* ── title bar ── */
+.bar{position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;gap:10px;padding:0 0 0 16px;z-index:5}
+.bar img{width:18px;height:18px;border-radius:5px}
+.bar .name{font-size:12.5px;color:var(--sub);letter-spacing:.2px}
+.pill{font-size:11px;color:var(--sub);border:1px solid var(--line2);border-radius:99px;padding:1px 8px}
+.bar .sp{flex:1;height:100%}
+.wbtn{width:46px;height:44px;display:grid;place-items:center;color:var(--sub);transition:background .15s,color .15s}
+.wbtn:hover{background:rgba(255,255,255,.07);color:var(--text)}
+.wbtn.x:hover{background:#e81123;color:#fff}
+.wbtn svg{width:10px;height:10px}
+
+/* ── layout ── */
+.wrap{position:relative;z-index:2;height:100%;display:grid;grid-template-columns:380px 1fr;padding:44px 28px 28px 28px;gap:28px}
+.hero{display:flex;flex-direction:column;justify-content:center;padding:0 0 30px 18px}
+.logo{position:relative;width:132px;height:132px;margin-bottom:28px}
+.logo .ring{position:absolute;inset:-10px;border-radius:40px;background:conic-gradient(from 0deg,var(--g1),var(--g2),var(--g3),var(--g4),var(--g5),var(--g1));
+  filter:blur(18px);opacity:.75;animation:spin 6s linear infinite}
+.logo .ring2{position:absolute;inset:-3px;border-radius:35px;background:conic-gradient(from 180deg,var(--g1),var(--g2),var(--g3),var(--g4),var(--g5),var(--g1));
+  animation:spin 6s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;padding:2px;opacity:.9}
+.logo img{position:relative;width:132px;height:132px;border-radius:32px;display:block;animation:float 5s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{50%{transform:translateY(-6px)}}
+h1{font:700 52px/1 "Segoe UI Variable Display","Segoe UI",system-ui;letter-spacing:-1.5px;
+  background:var(--grad);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 8s ease-in-out infinite alternate}
+@keyframes sheen{to{background-position:100% 0}}
+.tag{margin-top:12px;color:var(--sub);font-size:15px;max-width:300px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chip{font-size:12px;color:#d4d4d8;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+
+.card{position:relative;align-self:center;background:var(--card);border:1px solid var(--line2);border-radius:22px;
+  padding:30px 32px;min-height:452px;backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);
+  box-shadow:0 30px 80px -20px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden;display:flex}
+.page{position:absolute;inset:30px 32px;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateX(24px);
+  transition:opacity .45s var(--ease),transform .55s var(--ease)}
+.page.on{opacity:1;pointer-events:auto;transform:none}
+.page.gone{transform:translateX(-24px)}
+.eyebrow{font-size:11.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--dim);font-weight:600}
+h2{font:600 26px/1.15 "Segoe UI Variable Display","Segoe UI",system-ui;margin-top:6px;letter-spacing:-.4px}
+.lead{color:var(--sub);margin-top:8px}
+.grow{flex:1}
+
+/* toggles */
+.opts{flex:none;margin-top:14px;display:flex;flex-direction:column;gap:2px}
+.opt{display:flex;align-items:center;gap:14px;padding:8px 12px;border-radius:12px;cursor:pointer;transition:background .15s}
+.opt:hover{background:rgba(255,255,255,.04)}
+.opt .t{flex:1}.opt .t b{display:block;font-weight:600;font-size:14px}.opt .t span{color:var(--dim);font-size:12.5px}
+.sw{position:relative;width:40px;height:22px;border-radius:99px;background:#3f3f46;transition:background .25s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .3s var(--ease);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.opt.on .sw{background:var(--g3);background:linear-gradient(90deg,var(--g3),var(--g4))}
+.opt.on .sw::after{transform:translateX(18px)}
+.where{flex:none;margin-top:10px;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;border-radius:13px;
+  background:rgba(255,255,255,.035);border:1px solid var(--line);transition:border-color .25s,background .25s}
+.where.bad{border-color:rgba(255,77,94,.45);background:rgba(255,77,94,.06)}
+.where.flash{animation:flash .9s var(--ease)}
+@keyframes flash{0%{border-color:rgba(250,126,30,.8);background:rgba(250,126,30,.1)}100%{}}
+.where .fi{font-size:18px;flex:none}
+.where .t{flex:1;min-width:0}
+.where .t b{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+.where .t b em{font-style:normal;font-weight:500;font-size:11px;color:var(--dim);padding:1px 7px;border-radius:99px;border:1px solid var(--line2)}
+.where code{display:block;margin-top:2px;font:12px "Cascadia Mono",Consolas,monospace;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.where code bdi{direction:ltr;unicode-bidi:isolate}
+.btn.small{height:32px;padding:0 14px;font-size:12.5px;border-radius:10px;flex:none}
+.whereNote{flex:none;height:18px;margin-top:6px;padding:0 4px;font-size:12px;color:var(--dim);display:flex;gap:10px;white-space:nowrap}
+.whereNote span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.whereNote.bad{color:#ff8a95}
+.whereNote button{flex:none;color:var(--sub);text-decoration:underline;text-underline-offset:3px;font-size:12px}
+.whereNote button:hover{color:var(--text)}
+
+/* buttons */
+.actions{flex:none;display:flex;gap:10px;align-items:center}
+.btn{position:relative;height:46px;padding:0 26px;border-radius:13px;font-weight:600;font-size:14.5px;overflow:hidden;
+  transition:transform .15s var(--ease),box-shadow .25s,background .2s;display:inline-flex;align-items:center;gap:9px}
+.btn:active{transform:scale(.97)}
+.btn.primary{flex:1;justify-content:center;color:#fff;background:var(--grad);background-size:160% 100%;
+  box-shadow:0 10px 30px -8px rgba(214,41,118,.65),inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.primary:hover{box-shadow:0 14px 40px -8px rgba(214,41,118,.85),inset 0 1px 0 rgba(255,255,255,.3);background-position:100% 0}
+.btn.primary::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);animation:shine 3.2s ease-in-out infinite}
+@keyframes shine{0%,60%{left:-60%}100%{left:130%}}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid var(--line2)}
+.btn.ghost:hover{background:rgba(255,255,255,.1)}
+.btn.danger{flex:1;justify-content:center;color:#fff;background:linear-gradient(100deg,#ff4d5e,#d62976);box-shadow:0 10px 30px -8px rgba(255,77,94,.55)}
+.fine{flex:none;margin-top:12px;font-size:11.5px;color:var(--dim);text-align:center}
+.fine i{font-style:normal;opacity:.5;margin:0 6px}
+kbd{font:11px "Segoe UI";border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--sub);margin-left:6px}
+
+/* progress */
+.ptop{display:flex;align-items:flex-end;justify-content:space-between}
+.pct{font:600 40px/1 "Segoe UI Variable Display","Segoe UI";letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.pct small{font-size:18px;color:var(--dim);margin-left:2px}
+.track{flex:none;margin-top:16px;height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.fill{height:100%;width:0;border-radius:99px;background:var(--grad);background-size:300% 100%;position:relative;transition:width .6s var(--ease);animation:flow 2.5s linear infinite}
+.fill::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);animation:shimmer 1.4s infinite;transform:translateX(-100%)}
+@keyframes flow{to{background-position:300% 0}}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.steps{flex:none;margin-top:14px;display:flex;flex-direction:column;gap:1px}
+.row{flex:none;display:flex;align-items:center;gap:12px;padding:5px 4px;opacity:.38;transition:opacity .35s}
+.row.run,.row.ok,.row.err{opacity:1}
+.ic{width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;border:1.5px solid #3f3f46;transition:all .35s var(--ease)}
+.row.run .ic{border-color:transparent;border-top-color:var(--g3);border-right-color:var(--g4);animation:spin .7s linear infinite}
+.row.ok .ic{border-color:transparent;background:var(--ok);transform:scale(1);animation:pop .45s var(--ease)}
+.row.err .ic{border-color:transparent;background:var(--bad)}
+.ic svg{width:12px;height:12px;opacity:0;transition:opacity .2s .1s}
+.row.ok .ic svg,.row.err .ic svg{opacity:1}
+@keyframes pop{0%{transform:scale(.4)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+.row .t{flex:1;min-width:0}
+.row .t b{font-weight:500;font-size:13.5px}
+.row .t span{display:block;color:var(--dim);font-size:12px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:0;opacity:0;transition:all .3s}
+.row .t span.has{height:19px;opacity:1}
+
+/* done */
+.center{align-items:center;text-align:center;justify-content:center}
+.check{width:96px;height:96px;margin-bottom:18px}
+.check circle{fill:none;stroke:url(#cg);stroke-width:5;stroke-dasharray:290;stroke-dashoffset:290}
+.check path{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:70;stroke-dashoffset:70}
+.page.on .check circle{animation:draw .8s var(--ease) .1s forwards}
+.page.on .check path{animation:draw .5s var(--ease) .7s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.center .actions{width:100%;margin-top:26px}
+.err-ic{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:rgba(255,77,94,.12);color:var(--bad);margin-bottom:16px;font:700 34px "Segoe UI"}
+.errmsg{margin-top:10px;color:#d4d4d8;background:rgba(255,77,94,.08);border:1px solid rgba(255,77,94,.25);border-radius:12px;padding:10px 14px;font-size:12.5px;text-align:left;width:100%;word-break:break-word}
+.link{color:var(--sub);text-decoration:underline;text-underline-offset:3px;font-size:12.5px;margin-top:14px}
+.link:hover{color:var(--text)}
+
+/* intro */
+.in{opacity:0;transform:translateY(12px);animation:in .7s var(--ease) forwards}
+@keyframes in{to{opacity:1;transform:none}}
+canvas#fx{position:fixed;inset:0;z-index:9;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="aurora"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
+<div class="grid"></div><div class="grain"></div>
+<canvas id="fx"></canvas>
+
+<div class="bar" id="bar">
+  <img id="barIcon" alt=""><span class="name" id="barName">Treogram Setup</span><span class="pill" id="barVer"></span>
+  <div class="sp" data-drag></div>
+  <button class="wbtn" id="min" title="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+  <button class="wbtn x" id="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1.1"/></svg></button>
+</div>
+
+<div class="wrap">
+  <section class="hero" data-drag>
+    <div class="logo in" style="animation-delay:.05s"><div class="ring"></div><div class="ring2"></div><img id="heroIcon" alt=""></div>
+    <h1 class="in" style="animation-delay:.15s">Treogram</h1>
+    <p class="tag in" style="animation-delay:.25s">Your Instagram DMs, Discord-style. With real Windows notifications for messages and calls.</p>
+    <div class="chips in" style="animation-delay:.35s">
+      <span class="chip">📌 Pinned chats</span><span class="chip">🔔 Native alerts</span><span class="chip">📞 Call pop-ups</span><span class="chip">🌙 Tray mode</span>
+    </div>
+  </section>
+
+  <section class="card in" style="animation-delay:.2s">
+    <!-- install: welcome -->
+    <div class="page" id="p-welcome">
+      <div class="eyebrow" id="wEyebrow">Setup</div>
+      <h2 id="wTitle">Ready to install</h2>
+      <p class="lead" id="wLead">Everything Treogram needs is checked and set up for you.</p>
+      <div class="opts">
+        <div class="opt on" data-opt="desktop"><div class="t"><b>Desktop shortcut</b><span>Put Treogram on your desktop</span></div><div class="sw"></div></div>
+        <div class="opt on" data-opt="launch"><div class="t"><b>Open when finished</b><span>Start Treogram right after setup</span></div><div class="sw"></div></div>
+      </div>
+      <div class="where" id="where">
+        <span class="fi">📁</span>
+        <div class="t"><b>Install location <em id="dirTag">Default</em></b><code id="dir" title=""></code></div>
+        <button class="btn ghost small" id="browse">Change…</button>
+      </div>
+      <div class="whereNote" id="whereNote"><span id="whereMsg"></span><button id="resetDir" hidden>Use default</button></div>
+      <div class="grow"></div>
+      <div class="actions"><button class="btn primary" id="go"><span id="goLabel">Install</span><kbd>Enter</kbd></button></div>
+      <div class="fine">Just for you<i>•</i><span id="admin">No admin rights needed</span><i>•</i><span id="size"></span></div>
+    </div>
+
+    <!-- uninstall: confirm -->
+    <div class="page" id="p-confirm">
+      <div class="eyebrow">Uninstall</div>
+      <h2>Remove Treogram?</h2>
+      <p class="lead">The app, its shortcuts and its Windows entries will be removed.</p>
+      <div class="opts">
+        <div class="opt" data-opt="wipe"><div class="t"><b>Also delete my data</b><span>Settings, pinned chats and your Instagram sign-in</span></div><div class="sw"></div></div>
+      </div>
+      <div class="grow"></div>
+      <div class="actions"><button class="btn ghost" id="cancel">Keep it</button><button class="btn danger" id="un">Uninstall</button></div>
+    </div>
+
+    <!-- progress -->
+    <div class="page" id="p-progress">
+      <div class="ptop"><div><div class="eyebrow" id="pEyebrow">Installing</div><h2 id="pTitle">Setting things up…</h2></div><div class="pct"><span id="pct">0</span><small>%</small></div></div>
+      <div class="track"><div class="fill" id="fill"></div></div>
+      <div class="steps" id="steps"></div>
+    </div>
+
+    <!-- done -->
+    <div class="page center" id="p-done">
+      <svg class="check" viewBox="0 0 100 100"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#feda75"/><stop offset=".35" stop-color="#fa7e1e"/><stop offset=".6" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs>
+        <circle cx="50" cy="50" r="45"/><path d="M30 52l13 13 27-29"/></svg>
+      <h2 id="dTitle">You're all set</h2>
+      <p class="lead" id="dLead">Treogram is installed. Find it in the Start menu anytime.</p>
+      <div class="actions" id="dActions"><button class="btn ghost" id="dClose">Close</button><button class="btn primary" id="launch">Launch Treogram<kbd>Enter</kbd></button></div>
+      <button class="link" id="openFolder">Open install folder</button>
+    </div>
+
+    <!-- error -->
+    <div class="page center" id="p-error">
+      <div class="err-ic">!</div>
+      <h2>Something went wrong</h2>
+      <div class="errmsg" id="errmsg"></div>
+      <div class="actions"><button class="btn ghost" id="eClose">Close</button><button class="btn primary" id="retry">Try again</button></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const INIT = /*__INIT__*/null || {mode:"install",version:"0.1.0",installed:null,dir:"C:\\Users\\you\\AppData\\Local\\Programs\\Treogram",size:"3.4 MB",icon:"",desktopExists:false};
+const $ = s => document.querySelector(s);
+const send = o => window.ipc && window.ipc.postMessage(JSON.stringify(o));
+const UNINSTALL = INIT.mode === "uninstall";
+let busy = false, page = null;
+
+const STEPS = UNINSTALL ? [
+  ["close","Closing Treogram"],["shortcuts","Removing shortcuts"],["files","Removing files"],["registry","Cleaning up Windows entries"]
+] : [
+  ["windows","Checking Windows"],["webview","Microsoft Edge WebView2"],["vcrt","Visual C++ runtime"],
+  ["copy","Copying Treogram"],["shortcuts","Creating shortcuts"],["register","Registering with Windows"]
+];
+const ICON_OK = '<svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="#06270f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_ERR = '<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3L3 9" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
+
+// ── setup page content
+for (const el of ["#barIcon","#heroIcon"]) if (INIT.icon) $(el).src = INIT.icon;
+$("#barVer").textContent = "v" + INIT.version;
+function setDir(dir, isDefault, err) {
+  $("#dir").innerHTML = ""; const b = document.createElement("bdi"); b.textContent = dir; $("#dir").append(b);
+  $("#dir").title = dir;
+  $("#dirTag").textContent = isDefault ? "Default" : "Custom";
+  $("#resetDir").hidden = isDefault;
+  $("#where").classList.toggle("bad", !!err);
+  $("#whereNote").classList.toggle("bad", !!err);
+  $("#whereMsg").textContent = err || (isDefault ? "" : "Treogram will be installed here.");
+  $("#whereMsg").title = err || "";
+  if (!err) { const w = $("#where"); w.classList.remove("flash"); void w.offsetWidth; w.classList.add("flash"); }
+}
+setDir(INIT.dir, INIT.isDefault !== false, null);
+$("#where").classList.remove("flash");
+$("#size").textContent = INIT.size;
+if (UNINSTALL) {
+  $("#barName").textContent = "Uninstall Treogram";
+  $("#pEyebrow").textContent = "Uninstalling"; $("#pTitle").textContent = "Cleaning up…";
+  $("#dTitle").textContent = "Treogram was removed"; $("#dLead").textContent = "Thanks for trying it. Come back anytime 👋";
+  $("#launch").remove(); $("#openFolder").remove();
+  $("#dClose").className = "btn primary"; $("#dClose").innerHTML = "Done<kbd>Enter</kbd>";
+} else if (INIT.installed) {
+  const same = INIT.installed === INIT.version;
+  $("#wEyebrow").textContent = same ? "Already installed" : "Update available";
+  $("#wTitle").textContent = same ? "Reinstall Treogram" : `Update to v${INIT.version}`;
+  $("#wLead").textContent = same ? `v${INIT.installed} is on this PC. Reinstalling repairs it and keeps your settings.`
+                                 : `You have v${INIT.installed}. Your pinned chats and sign-in stay as they are.`;
+  $("#goLabel").textContent = same ? "Reinstall" : "Update";
+  if (!INIT.desktopExists) document.querySelector('[data-opt="desktop"]').classList.remove("on");
+}
+$("#steps").innerHTML = STEPS.map(([id, label]) =>
+  `<div class="row" id="s-${id}"><div class="ic"></div><div class="t"><b>${label}</b><span></span></div></div>`).join("");
+
+// ── pages
+function show(id) {
+  const next = $("#p-" + id);
+  if (page === next) return;
+  if (page) { page.classList.remove("on"); page.classList.add("gone"); const p = page; setTimeout(() => p.classList.remove("gone"), 600); }
+  next.classList.add("on"); page = next;
+}
+show(UNINSTALL ? "confirm" : "welcome");
+
+// ── options
+const opt = name => document.querySelector(`[data-opt="${name}"]`)?.classList.contains("on");
+document.querySelectorAll(".opt").forEach(o => o.addEventListener("click", () => o.classList.toggle("on")));
+
+// ── percent counter that glides toward its target
+let shown = 0, target = 0;
+(function tick() {
+  shown += (target - shown) * 0.12;
+  if (Math.abs(target - shown) < 0.4) shown = target;
+  $("#pct").textContent = Math.round(shown);
+  requestAnimationFrame(tick);
+})();
+
+// ── backend → page
+window.setup = {
+  dir(dir, isDefault, err) { setDir(dir, isDefault, err); },
+  step(id, state, detail, pct) {
+    const row = $("#s-" + id); if (!row) return;
+    row.className = "row " + state;
+    row.querySelector(".ic").innerHTML = state === "ok" ? ICON_OK : state === "err" ? ICON_ERR : "";
+    const sp = row.querySelector(".t span");
+    if (detail) { sp.textContent = detail; sp.classList.add("has"); }
+    target = pct; $("#fill").style.width = pct + "%";
+  },
+  finish(ok, err) {
+    busy = false;
+    if (ok) {
+      target = 100; $("#fill").style.width = "100%";
+      setTimeout(() => {
+        show("done");
+        if (!UNINSTALL && opt("launch")) {
+          $("#dLead").textContent = "Opening Treogram for you…";
+          setTimeout(() => send({t:"launch"}), 1700);
+        }
+        setTimeout(confetti, 650);
+      }, 550);
+    } else {
+      const run = document.querySelector(".row.run");
+      if (run) { run.className = "row err"; run.querySelector(".ic").innerHTML = ICON_ERR; }
+      $("#errmsg").textContent = err || "Unknown error";
+      setTimeout(() => show("error"), 700);
+    }
+  }
+};
+
+// ── actions
+function start() {
+  if (busy) return; busy = true;
+  STEPS.forEach(([id]) => window.setup.step(id, "", "", 0));
+  document.querySelectorAll(".row .t span").forEach(s => { s.textContent = ""; s.classList.remove("has"); });
+  target = 0; $("#fill").style.width = "0";
+  show("progress");
+  setTimeout(() => UNINSTALL ? send({t:"uninstall", wipe: !!opt("wipe")}) : send({t:"install", desktop: !!opt("desktop")}), 450);
+}
+$("#go").onclick = start;
+$("#un").onclick = start;
+$("#retry").onclick = start;
+$("#launch").onclick = () => send({t:"launch"});
+$("#openFolder").onclick = () => send({t:"folder"});
+$("#browse").onclick = () => { if (!busy) send({t:"browse"}); };
+$("#resetDir").onclick = () => { if (!busy) send({t:"resetDir"}); };
+for (const id of ["#close","#cancel","#dClose","#eClose"]) { const b = $(id); if (b) b.onclick = () => { if (!busy) send({t:"close"}); }; }
+$("#min").onclick = () => send({t:"min"});
+document.addEventListener("mousedown", e => {
+  if (e.button === 0 && e.target.closest("[data-drag]") && !e.target.closest("button")) send({t:"drag"});
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter") { const b = page && page.querySelector(".btn.primary, .btn.danger"); if (b) b.click(); }
+  if (e.key === "Escape" && !busy) send({t:"close"});
+});
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+// ── confetti
+function confetti() {
+  const c = $("#fx"), x = c.getContext("2d"), dpr = devicePixelRatio || 1;
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr; x.scale(dpr, dpr);
+  const cols = ["#feda75","#fa7e1e","#d62976","#962fbf","#4f5bd5","#ffffff"];
+  const card = document.querySelector(".card").getBoundingClientRect();
+  const ox = card.left + card.width / 2, oy = card.top + card.height / 2 - 70;
+  const P = Array.from({length: 170}, () => {
+    const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9;
+    return {x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, w: 5 + Math.random() * 6, h: 3 + Math.random() * 5,
+            r: Math.random() * 6, vr: (Math.random() - .5) * .35, c: cols[(Math.random() * cols.length) | 0], life: 1};
+  });
+  (function frame() {
+    x.clearRect(0, 0, innerWidth, innerHeight);
+    let alive = 0;
+    for (const p of P) {
+      if (p.life <= 0) continue; alive++;
+      p.vx *= .985; p.vy = p.vy * .985 + .32; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      if (p.y > innerHeight - 10 || p.vy > 2) p.life -= .012;
+      x.save(); x.globalAlpha = Math.max(p.life, 0); x.translate(p.x, p.y); x.rotate(p.r);
+      x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 1); x.restore();
+    }
+    if (alive) requestAnimationFrame(frame); else x.clearRect(0, 0, innerWidth, innerHeight);
+  })();
+}
+
+// Reveal the window only once there's something to look at (no white flash).
+requestAnimationFrame(() => requestAnimationFrame(() => send({t:"shown"})));
+</script>
+</body>
+</html>

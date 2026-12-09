@@ -1,0 +1,38 @@
+[workspace]
+members = [".", "installer"]
+
+[workspace.package]
+version = "0.1.0"
+
+[package]
+name = "treogram"
+version.workspace = true
+edition = "2024"
+description = "A Discord-style desktop client for Instagram DMs and content, with native call & message notifications."
+
+[dependencies]
+dirs = "7.0.0"
+open = "5.4.5"
+png = "0.18.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tao = "0.37.2"
+tray-icon = "0.26.1"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Media", "Win32_Media_Audio", "Win32_System_SystemInformation"] }
+winreg = "0.56.0"
+wry = "0.57.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+# The build that ships in Treogram-Setup.exe (see build-installer.ps1). Same as release,
+# but in its own folder (target/dist) so a running copy of the app never blocks it.
+[profile.dist]
+inherits = "release"
+
+[build-dependencies]
+png = "0.18"
+winresource = "0.1.34"

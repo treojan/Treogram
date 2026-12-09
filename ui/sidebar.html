@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Treogram</title>
+<style>
+/* Instagram's own palette, so the sidebar and the page read as one app. */
+:root{
+  --bg:#000; --elev:#121212; --hi:#1a1a1a; --btn:#262626; --press:#363636; --sep:#262626;
+  --text:#f5f5f5; --sub:#a8a8a8; --face:#363636; --faceText:#f5f5f5;
+  --blue:#0095f6; --blueHover:#1877f2; --red:#ff3040; --green:#58c322;
+  --ring:linear-gradient(45deg,#feda75 0%,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5 100%);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#fff; --elev:#fafafa; --hi:#f2f2f2; --btn:#efefef; --press:#dbdbdb; --sep:#dbdbdb;
+    --text:#000; --sub:#737373; --face:#dbdbdb; --faceText:#262626; color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#fff; --elev:#fafafa; --hi:#f2f2f2; --btn:#efefef; --press:#dbdbdb; --sep:#dbdbdb;
+  --text:#000; --sub:#737373; --face:#dbdbdb; --faceText:#262626; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{color:var(--text);user-select:none;-webkit-font-smoothing:antialiased;
+  font:14px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  border-right:1px solid var(--sep)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;color:var(--text)}
+svg{display:block;flex:none}
+b{font-weight:600}
+
+.shell{height:100%;display:flex;flex-direction:column}
+
+/* header */
+.top{display:flex;align-items:center;gap:4px;padding:22px 12px 14px 20px}
+.brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.mark{width:28px;height:28px;border-radius:9px;background:var(--ring);display:grid;place-items:center;color:#fff}
+.word{font-size:21px;font-weight:700;letter-spacing:-.5px}
+.icon-btn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--text)}
+.icon-btn:hover{background:var(--hi)}
+.icon-btn:active{opacity:.5}
+
+/* tabs, like Instagram's Primary / General / Requests */
+.tabs{display:flex;border-bottom:1px solid var(--sep);padding:0 12px}
+.tabs button{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;color:var(--sub);border-bottom:1px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--text);border-bottom-color:var(--text)}
+.count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1}
+
+#body{flex:1;min-height:0;overflow-y:auto;padding:8px 0 12px}
+#body::-webkit-scrollbar{width:8px}
+#body::-webkit-scrollbar-thumb{background:var(--btn);border-radius:8px}
+.head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 10px;font-size:16px;font-weight:700}
+.head button{font-size:14px;font-weight:600;color:var(--blue)}
+.head button:hover{color:var(--text)}
+
+/* nav-style rows (same rhythm as Instagram's menu) */
+.nav{padding:0 12px}
+.ni{width:100%;display:flex;align-items:center;gap:16px;height:48px;padding:0 12px;border-radius:8px;text-align:left;font-size:15px}
+.ni:hover{background:var(--hi)}
+.ni:active{opacity:.6}
+.ni.on{font-weight:700}
+.ni .lbl{flex:1}
+.ni .face{width:26px;height:26px;font-size:10px}
+
+/* circle: stories tray */
+.tray{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 0;padding:4px 8px 4px}
+.story{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;min-width:0}
+.ringwrap{position:relative;width:62px;height:62px;border-radius:50%;padding:2px;background:var(--sep)}
+.story.heart .ringwrap{background:var(--ring)}
+.story.on .ringwrap{background:var(--text)}
+.ringin{width:100%;height:100%;border-radius:50%;padding:2px;background:var(--bg)}
+.story .face{width:100%;height:100%;font-size:17px}
+.story .nm{max-width:72px;font-size:12px;line-height:16px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story .badge{position:absolute;top:-2px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid var(--bg);box-sizing:content-box;line-height:1}
+.story .tools{position:absolute;top:-4px;left:-2px;display:flex;flex-direction:column;gap:3px;opacity:0;transition:opacity .12s}
+.story:hover .tools{opacity:1}
+.tool{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--btn);color:var(--text);box-shadow:0 0 0 2px var(--bg)}
+.tool:hover{background:var(--press)}
+.tool.hearted{color:var(--red)}
+.story.add .ringwrap{background:none;padding:0}
+.story.add .face{background:var(--btn);color:var(--sub)}
+.story.add .plus{position:absolute;right:0;bottom:0;width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;border:2px solid var(--bg)}
+
+.face{border-radius:50%;background:var(--face);color:var(--faceText);display:grid;place-items:center;font-weight:600;overflow:hidden;flex:none}
+.face img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* chat list, like Instagram's inbox */
+.search{position:relative;margin:4px 16px 6px}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--sub)}
+.search .inp{width:100%;padding-left:38px;border-radius:10px}
+.listhead{display:flex;align-items:center;justify-content:space-between;padding:12px 20px 6px;font-size:16px;font-weight:700}
+.listhead button{font-size:14px;font-weight:600;color:var(--sub)}
+.listhead button:hover{color:var(--text)}
+.chat{display:flex;align-items:center;gap:12px;padding:8px 20px;cursor:pointer}
+.chat:hover{background:var(--hi)}
+.chat.on{background:var(--btn)}
+.chat .face{width:52px;height:52px;font-size:17px}
+.chat .tx{flex:1;min-width:0}
+.chat .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat .pv{display:flex;gap:4px;color:var(--sub);font-size:12px;line-height:16px;margin-top:2px}
+.chat .pv span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat .pv span:last-child{flex:none}
+.chat.unread .nm{font-weight:700}
+.chat.unread .pv{color:var(--text);font-weight:600}
+.chat .udot{width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none}
+
+/* add-current-chat card */
+.card{margin:4px 20px 8px;padding:14px;border:1px solid var(--sep);border-radius:12px}
+.card b{display:block;margin-bottom:2px}
+.card p{color:var(--sub);font-size:13px;margin-bottom:12px}
+.field{display:flex;align-items:center;gap:8px}
+.inp{flex:1;min-width:0;height:36px;padding:0 12px;border-radius:8px;border:0;background:var(--btn);outline:none}
+.inp::placeholder{color:var(--sub)}
+.link{font-weight:600;color:var(--blue);padding:0 4px}
+.link:hover{color:var(--blueHover)}
+
+.hint{padding:6px 20px 4px;color:var(--sub);font-size:13px}
+
+/* activity, like Instagram's notifications list */
+.act{display:flex;align-items:center;gap:12px;padding:8px 20px;cursor:pointer}
+.act:hover{background:var(--hi)}
+.act .avw{position:relative}
+.act .face{width:44px;height:44px;font-size:15px}
+.act .kind{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--blue);border:2px solid var(--bg)}
+.act.call .kind{background:var(--green)}
+.act.missed .kind{background:var(--red)}
+.act .tx{flex:1;min-width:0;font-size:14px;line-height:18px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.act .when{color:var(--sub)}
+.act .hrt{color:var(--red);display:inline-block;vertical-align:-1px;margin-left:2px}
+
+/* preferences: Instagram settings style */
+.back{display:flex;align-items:center;gap:8px;padding:6px 16px 4px;font-size:16px;font-weight:700}
+.back .icon-btn{margin-left:-6px}
+.opt{width:100%;display:flex;align-items:center;gap:14px;padding:12px 20px;text-align:left}
+.opt:hover{background:var(--hi)}
+.opt .tx{flex:1;min-width:0}
+.opt small{display:block;color:var(--sub);font-size:12px;line-height:16px;margin-top:2px}
+.radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--sub);flex:none;position:relative}
+.radio.on{border-color:var(--text)}
+.radio.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--text)}
+.sw{width:42px;height:24px;flex:none;border-radius:12px;background:var(--press);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw.on{background:var(--text)}
+.sw.on::after{transform:translateX(18px);background:var(--bg)}
+.tags{display:flex;flex-wrap:wrap;gap:8px;padding:2px 20px 10px}
+.tag{display:flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border-radius:16px;background:var(--btn);font-weight:600;font-size:13px}
+.tag .hrt{color:var(--red)}
+.tag button{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:var(--sub)}
+.tag button:hover{background:var(--press);color:var(--text)}
+.pad{padding:0 20px}
+.btns{display:flex;gap:8px;padding:4px 20px}
+.sbtn{flex:1;height:34px;border-radius:8px;background:var(--btn);font-weight:600}
+.sbtn:hover{background:var(--press)}
+.fine{padding:14px 20px 4px;color:var(--sub);font-size:12px;line-height:16px}
+
+/* sound pickers */
+.snd{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 20px}
+.snd .tx{flex:1;min-width:0}
+.snd .tx small{display:block;color:var(--sub);font-size:12px;line-height:16px}
+.sel{appearance:none;-webkit-appearance:none;height:34px;min-width:118px;padding:0 30px 0 12px;border:0;border-radius:8px;background:var(--btn);color:var(--text);font:inherit;font-weight:600;font-size:13px;cursor:pointer;outline:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a8a8a8' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center}
+.sel:hover{background-color:var(--press)}
+.sel option{background:var(--bg);color:var(--text)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--btn)}
+.play:hover{background:var(--press)}
+
+/* footer */
+.foot{display:flex;align-items:center;gap:10px;padding:10px 12px 12px 20px;border-top:1px solid var(--sep)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--sub);flex:none}
+.dot.on{background:var(--green)}
+.foot .tx{flex:1;min-width:0;cursor:pointer}
+.foot .tx b{display:block;font-size:14px}
+.foot .tx small{display:block;color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modeBtn.hearts{color:var(--red)}
+#modeBtn.dnd{color:var(--sub)}
+.icon-btn.on{background:var(--btn)}
+
+/* theme picker: each card is a tiny mock of Treogram in that theme */
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 8px}
+.th{display:block;width:100%;padding:0;border-radius:12px;overflow:hidden;text-align:left;background:var(--elev);
+  box-shadow:0 0 0 1px var(--sep);transition:transform .15s,box-shadow .15s}
+.th:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--sub)}
+.th.on{box-shadow:0 0 0 2px var(--blue)}
+.mock{display:flex;height:66px;background:var(--tb)}
+.m-side{width:36%;background:var(--ts);padding:8px 7px;display:flex;flex-direction:column;gap:5px;border-right:1px solid var(--tsep)}
+.m-logo{width:13px;height:13px;border-radius:4px;background:var(--tr);margin-bottom:2px}
+.m-line{height:4px;border-radius:2px;background:var(--th);width:90%}
+.m-line.s{width:60%}
+.m-main{flex:1;padding:9px 8px;display:flex;flex-direction:column;gap:5px}
+.m-b{height:11px;border-radius:6px;background:var(--tbu);width:62%}
+.m-b.out{background:var(--ta);width:52%;align-self:flex-end}
+.m-b.s{width:40%}
+.th-name{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px 8px;font-size:13px;font-weight:600}
+.th-name small{color:var(--sub);font-weight:400;font-size:11px}
+.th-check{width:18px;height:18px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;flex:none}
+html.theming,html.theming *{transition:background-color .35s ease,color .35s ease,border-color .35s ease,box-shadow .35s ease!important}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <span class="mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/><path d="M9.2 9h5.6M12 9v5.5"/></svg></span>
+      <span class="word">treogram</span>
+    </div>
+    <button class="icon-btn" data-cmd="back" title="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="icon-btn" data-cmd="forward" title="Forward"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+    <button class="icon-btn" data-cmd="reload" title="Reload"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="chats" class="on">Chats <span class="count" id="tabCount" hidden></span></button>
+    <button data-tab="activity">Activity</button>
+    <button data-tab="browse">Browse</button>
+  </nav>
+
+  <main id="body"></main>
+
+  <footer class="foot">
+    <span class="dot" id="dot"></span>
+    <div class="tx" id="capTx" title="Change who can reach you"><b id="capTitle">Connecting…</b><small id="capSub">Starting Instagram</small></div>
+    <button class="icon-btn" id="modeBtn" title="Change who can reach you"></button>
+    <button class="icon-btn" id="prefsBtn" title="Preferences"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  </footer>
+</div>
+
+<script>/*__THEMES__*/</script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const send = (t, o) => { try { window.ipc.postMessage(JSON.stringify(Object.assign({ t }, o || {}))); } catch (_) {} };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const svg = (d, w = 24, extra = "") => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+const I = {
+  home: svg('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+  reels: svg('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M3 8.5h18M8.5 3l3 5.5M14 3l3 5.5"/><path d="M10 12.2v5l4.3-2.5z" fill="currentColor"/>'),
+  explore: svg('<circle cx="12" cy="12" r="9.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),
+  send: svg('<path d="M22 3 9.2 10.1M22 3l-7 18-3.8-8.9L2 8.3z"/>'),
+  req: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'),
+  menu: svg('<path d="M3 6h18M3 12h18M3 18h18"/>'),
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 16),
+  msg: svg('<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', 11, 'stroke-width="2.6"'),
+  phone: svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>', 11, 'stroke-width="2.6"'),
+  missed: svg('<path d="M18 6 6 18M6 6l12 12"/>', 11, 'stroke-width="3"'),
+  heart: (w = 12, fill = true) => svg('<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>', w, fill ? 'fill="currentColor"' : ""),
+  x: svg('<path d="M18 6 6 18M6 6l12 12"/>', 12, 'stroke-width="2.6"'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>', 14, 'stroke-width="3"'),
+  bell: svg('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>', 22),
+  moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', 22),
+  left: svg('<path d="M15 18l-6-6 6-6"/>', 22),
+  play: svg('<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>', 14),
+};
+
+// ───────── themes (palettes live in ui/themes.js) ─────────
+const THEMES = typeof TREO_THEMES !== "undefined" ? TREO_THEMES : [{ id: "instagram", name: "Instagram" }];
+const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+// What the "Instagram" card shows (Instagram's own dark look).
+const IG_LOOK = { bg: "#000", surface: "#121212", hi: "#363636", sep: "#262626", accent: "#4a5df9", bubble: "#262626",
+  ring: "linear-gradient(45deg,#feda75 0%,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5 100%)" };
+const THEME_VARS = { bg: "--bg", surface: "--elev", hi: "--hi", btn: "--btn", press: "--press", sep: "--sep",
+  text: "--text", sub: "--sub", accent: "--blue", accent2: "--blueHover", ring: "--ring" };
+let appliedTheme = "";
+function applyTheme(id, pageMode) {
+  const t = themeOf(id);
+  const key = t.id + "|" + (t.mode ? "" : pageMode || "");
+  if (key === appliedTheme) return;
+  const root = document.documentElement;
+  if (appliedTheme) { root.classList.add("theming"); setTimeout(() => root.classList.remove("theming"), 400); }
+  appliedTheme = key;
+  for (const v of Object.values(THEME_VARS).concat(["--face", "--faceText", "color-scheme"])) root.style.removeProperty(v);
+  if (t.mode) {
+    for (const [k, v] of Object.entries(THEME_VARS)) if (t[k]) root.style.setProperty(v, t[k]);
+    root.style.setProperty("--face", t.press);
+    root.style.setProperty("--faceText", t.text);
+    root.style.setProperty("color-scheme", t.mode);
+    root.dataset.theme = t.mode;
+  } else if (pageMode === "dark" || pageMode === "light") {
+    root.dataset.theme = pageMode; // "Instagram": follow its own light/dark setting
+  }
+}
+applyTheme(window.__TREO_THEME || "instagram", "");
+
+const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const initials = (name) => {
+  const p = String(name || "?").replace(/[^\p{L}\p{N}\s._-]/gu, "").split(/[\s._-]+/).filter(Boolean);
+  return ((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+};
+const ago = (ts) => {
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return "now";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  if (s < 604800) return Math.floor(s / 86400) + "d";
+  return Math.floor(s / 604800) + "w";
+};
+
+// Profile pictures captured from your inbox (as small data: images).
+const AV = new Map();
+function avatarFor(name) {
+  const n = norm(name);
+  if (!n) return "";
+  if (AV.has(n)) return AV.get(n);
+  for (const [k, v] of AV) if (k.includes(n) || n.includes(k)) return v;
+  return "";
+}
+function face(name) {
+  const src = avatarFor(name);
+  return src ? `<div class="face"><img src="${esc(src)}" alt=""></div>` : `<div class="face">${esc(initials(name))}</div>`;
+}
+
+let S = { cfg: { mode: "all", priority: [] }, pins: [], activity: [], page: { path: "/direct/inbox/", chat: "", isThread: false }, loggedIn: null, unread: 0, theme: "", profile: "" };
+let view = "chats";   // chats | activity | browse | prefs
+let query = "";      // chat search text
+let draft = null;
+
+const sectionOf = (p) => (/^\/direct\//.test(p) ? "chats" : "browse");
+const MODES = {
+  all: { title: "Everyone", sub: "Anyone can reach you", icon: () => I.bell, cls: "" },
+  priority: { title: "Hearts only", sub: "Only people you've hearted", icon: () => I.heart(22, true), cls: "hearts" },
+  mute: { title: "Do not disturb", sub: "All alerts are paused", icon: () => I.moon, cls: "dnd" },
+};
+
+// ───────── views ─────────
+function viewChats() {
+  const p = S.page.path || "";
+  const here = S.pins.find((x) => p.startsWith(x.path));
+  let h = "";
+
+  h += `<div class="tray">`;
+  h += `<div class="story add" data-cmd="addpin" title="${S.page.isThread ? "Add the open chat" : "Open a chat to add it"}">
+    <div class="ringwrap"><div class="face"></div><span class="plus">${I.plus}</span></div><span class="nm">Add</span></div>`;
+  for (const pin of S.pins) {
+    const on = here && here.id === pin.id;
+    h += `<div class="story${on ? " on" : ""}${pin.priority ? " heart" : ""}" data-go="${esc(pin.path)}" title="${esc(pin.name)}">
+      <div class="ringwrap"><div class="ringin">${face(pin.name)}</div>${pin.unread ? `<span class="badge">${pin.unread}</span>` : ""}</div>
+      <span class="nm">${esc(pin.name)}</span>
+      <div class="tools">
+        <button class="tool${pin.priority ? " hearted" : ""}" data-cmd="prio" data-id="${esc(pin.id)}" title="${pin.priority ? "Hearted: always alert me (click to undo)" : "Heart: always alert me"}">${I.heart(11, pin.priority)}</button>
+        <button class="tool" data-cmd="unpin" data-id="${esc(pin.id)}" title="Remove">${I.x}</button>
+      </div></div>`;
+  }
+  h += `</div>`;
+  if (!S.pins.length) h += `<div class="hint">Open a chat, then tap <b>Add</b> to keep it here. Heart the people who matter most.</div>`;
+
+  if (S.page.isThread && !here) {
+    const val = draft ?? S.page.chat ?? "";
+    h += `<div class="card"><b>Add this chat</b><p>Keep it one tap away. Heart them so their calls and texts always reach you.</p>
+      <div class="field"><input class="inp" id="pinName" placeholder="Name" value="${esc(val)}" maxlength="60"><button class="link" data-cmd="pin">Add</button></div></div>`;
+  }
+
+  h += `<div class="search">${I.search}<input class="inp" id="chatSearch" placeholder="Search" value="${esc(query)}" maxlength="60"></div>`;
+  h += `<div class="listhead"><span>Messages${S.unread ? ` <span class="count" style="display:inline-grid;vertical-align:2px">${S.unread > 99 ? "99+" : S.unread}</span>` : ""}</span><button data-go="/direct/requests/">Requests</button></div>`;
+
+  const q = norm(query);
+  const chats = (S.chats || []).filter((c) => !q || norm(c.name).includes(q));
+  if (!(S.chats || []).length) {
+    h += `<div class="hint">${S.loggedIn === false ? "Log in to Instagram on the right to see your chats." : "Loading your chats…"}</div>`;
+  } else if (!chats.length) {
+    h += `<div class="hint">No chats match “${esc(query)}”.</div>`;
+  }
+  const openName = norm(S.page.isThread ? S.page.chat : "");
+  for (const c of chats) {
+    const on = openName && norm(c.name) === openName;
+    h += `<div class="chat${on ? " on" : ""}${c.unread ? " unread" : ""}" data-chat="${esc(c.name)}" data-preview="${esc(c.preview)}">
+      ${face(c.name)}
+      <div class="tx"><div class="nm">${esc(c.name)}</div><div class="pv"><span>${esc(c.preview)}</span>${c.time ? `<span>· ${esc(c.time)}</span>` : ""}</div></div>
+      ${c.unread ? '<span class="udot"></span>' : ""}</div>`;
+  }
+  return h;
+}
+
+function viewActivity() {
+  let h = `<div class="head"><span>Activity</span>${S.activity.length ? '<button data-cmd="clear">Clear</button>' : ""}</div>`;
+  if (!S.activity.length) h += `<div class="hint">New texts and calls show up here, even while you're watching Reels.</div>`;
+  for (const a of S.activity) {
+    const who = `<b>${esc(a.name)}</b>${a.priority ? `<span class="hrt">${I.heart(12)}</span>` : ""}`;
+    let line;
+    if (a.kind === "call") line = `${who} is calling you${/video/i.test(a.body) ? " (video)" : ""}.`;
+    else if (a.kind === "missed") line = `You missed a call from ${who}.`;
+    else line = `${who} ${a.body ? `sent you a message: ${esc(a.body)}` : "sent you a message."}`;
+    const ic = a.kind === "call" ? I.phone : a.kind === "missed" ? I.missed : I.msg;
+    h += `<div class="act ${esc(a.kind)}" data-go="/direct/inbox/"><div class="avw">${face(a.name)}<span class="kind">${ic}</span></div>
+      <div class="tx">${line} <span class="when">${ago(a.ts)}</span></div></div>`;
+  }
+  return h;
+}
+
+function viewBrowse() {
+  const p = S.page.path || "";
+  const ni = (path, icon, label, on, extra = "") => `<button class="ni${on ? " on" : ""}" data-go="${esc(path)}">${icon}<span class="lbl">${label}</span>${extra}</button>`;
+  let h = `<div class="nav">`;
+  h += ni("/", I.home, "Home", p === "/");
+  h += ni("/reels/", I.reels, "Reels", p.startsWith("/reels"));
+  h += ni("/explore/", I.explore, "Explore", p.startsWith("/explore"));
+  h += ni("/direct/inbox/", I.send, "Messages", false, S.unread ? `<span class="count">${S.unread}</span>` : "");
+  if (S.profile) h += ni(S.profile, `<div class="face">${esc(initials(S.profile.replace(/\//g, "")))}</div>`, "Profile", p === S.profile);
+  h += `</div>`;
+  h += `<div class="head" style="padding-top:20px"><span>Instagram menu</span></div>`;
+  h += `<div class="opt" data-cmd="toggle" data-key="hide_ig_nav" data-invert="1" style="cursor:pointer"><div class="tx">Show Instagram's menu<small>Turn on for Search, Notifications, Create and Settings</small></div><div class="sw${S.cfg.hide_ig_nav === false ? " on" : ""}"></div></div>`;
+  return h;
+}
+
+function sw(key, title, sub) {
+  return `<div class="opt" data-cmd="toggle" data-key="${key}" style="cursor:pointer"><div class="tx">${title}<small>${sub}</small></div><div class="sw${S.cfg[key] ? " on" : ""}"></div></div>`;
+}
+function viewPrefs() {
+  let h = `<div class="back"><button class="icon-btn" data-cmd="closePrefs">${I.left}</button>Preferences</div>`;
+  const cur = themeOf(S.cfg.theme).id;
+  h += `<div class="head"><span>Theme</span><span style="font-size:12px;font-weight:400;color:var(--sub)">Changes Instagram too</span></div><div class="themes">`;
+  for (const t of THEMES) {
+    const c = t.mode ? t : IG_LOOK;
+    const vars = `--tb:${c.bg};--ts:${c.surface};--th:${c.hi};--tsep:${c.sep};--ta:${c.accent};--tbu:${c.bubble};--tr:${c.ring}`;
+    h += `<button class="th${t.id === cur ? " on" : ""}" data-cmd="theme" data-id="${esc(t.id)}" title="${esc(t.note || t.name)}">
+      <div class="mock" style="${esc(vars)}"><div class="m-side"><i class="m-logo"></i><i class="m-line"></i><i class="m-line s"></i><i class="m-line"></i></div>
+      <div class="m-main"><i class="m-b"></i><i class="m-b out"></i><i class="m-b s"></i></div></div>
+      <div class="th-name"><span>${esc(t.name)}${t.note ? `<small> · auto</small>` : ""}</span>${t.id === cur ? `<span class="th-check">${svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 11, 'stroke-width="3.2"')}</span>` : ""}</div></button>`;
+  }
+  h += `</div>`;
+  h += `<div class="head"><span>Who can reach you</span></div>`;
+  for (const [k, m] of Object.entries(MODES)) {
+    h += `<button class="opt" data-cmd="mode" data-mode="${k}"><div class="tx">${m.title}<small>${m.sub}</small></div><span class="radio${S.cfg.mode === k ? " on" : ""}"></span></button>`;
+  }
+  h += `<div class="head"><span>Alerts</span></div>`;
+  h += sw("notify_messages", "Texts", "Pop-up when someone messages you");
+  h += sw("notify_calls", "Calls", "Rings until you answer or they hang up");
+  h += sw("show_previews", "Show message text", "Turn off to keep previews private");
+
+  const snd = (key, title, sub, list) => {
+    const cur = S.cfg[key];
+    const opts = (list || []).map(([f, l]) => `<option value="${esc(f)}"${f === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+    return `<div class="snd"><div class="tx">${title}<small>${sub}</small></div>
+      <select class="sel" data-sound="${key}">${opts}</select>
+      <button class="icon-btn play" data-cmd="preview" data-key="${key}" title="Play">${I.play}</button></div>`;
+  };
+  const SND = S.sounds || {};
+  h += `<div class="head"><span>Sounds</span></div>`;
+  h += snd("sound_message", "Texts", "Everyone else", SND.message);
+  h += snd("sound_priority", "Hearted texts", "People you've hearted", SND.message);
+  h += snd("sound_call", "Calls", "Rings until answered", SND.call);
+
+  h += `<div class="head"><span>Hearted</span></div>
+    <div class="tags">${(S.cfg.priority || []).map((n) => `<span class="tag"><span class="hrt">${I.heart(12)}</span>${esc(n)}<button data-cmd="unprio" data-name="${esc(n)}">${I.x}</button></span>`).join("")
+      || '<span style="color:var(--sub);font-size:13px">Nobody yet. Heart someone in your circle, or add a name exactly as Instagram shows it.</span>'}</div>
+    <div class="pad"><div class="field"><input class="inp" id="prioName" placeholder="Add a name" maxlength="60"><button class="link" data-cmd="addprio">Add</button></div></div>
+    <div class="fine" style="padding-top:8px">Hearted texts stay on screen until you dismiss them and get through in Hearts only mode.</div>`;
+
+  h += `<div class="head"><span>App</span></div>`;
+  h += sw("close_to_tray", "Keep running when closed", "Stays in the tray so alerts keep coming");
+  h += sw("start_with_windows", "Start with Windows", "So you never miss a call");
+  h += sw("start_minimized", "Start hidden", "Open quietly in the tray");
+
+  h += `<div class="head"><span>Try it</span></div>
+    <div class="btns"><button class="sbtn" data-cmd="test" data-kind="message">Test text</button><button class="sbtn" data-cmd="test" data-kind="call">Test call</button></div>
+    <div class="fine">You sign in on Instagram's own page. Your login stays on this PC.</div>`;
+  return h;
+}
+
+// ───────── render ─────────
+function render() {
+  applyTheme(S.cfg.theme, S.theme);
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === view));
+  const tc = $("#tabCount");
+  tc.hidden = !S.unread;
+  tc.textContent = S.unread > 99 ? "99+" : String(S.unread || "");
+
+  // Don't rebuild the panel while a sound dropdown is open (it would close it).
+  if (document.activeElement && document.activeElement.tagName === "SELECT") return renderFooter();
+  const focusId = document.activeElement && document.activeElement.id;
+  const caret = focusId ? document.activeElement.selectionStart : null;
+  const scroll = $("#body").scrollTop;
+  $("#body").innerHTML = view === "prefs" ? viewPrefs() : view === "browse" ? viewBrowse() : view === "activity" ? viewActivity() : viewChats();
+  $("#body").scrollTop = scroll;
+  if (focusId && document.getElementById(focusId)) {
+    const el = document.getElementById(focusId);
+    el.focus();
+    try { el.setSelectionRange(caret, caret); } catch (_) {}
+  }
+  renderFooter();
+}
+
+function renderFooter() {
+  const m = MODES[S.cfg.mode] || MODES.all;
+  const li = S.loggedIn;
+  $("#dot").className = "dot" + (li && S.cfg.mode !== "mute" ? " on" : "");
+  $("#capTitle").textContent = li === false ? "Signed out" : li === null ? "Connecting…" : m.title;
+  $("#capSub").textContent = li === false ? "Log in to Instagram on the right" : li === null ? "Starting Instagram" : m.sub;
+  const mb = $("#modeBtn");
+  mb.className = "icon-btn " + m.cls;
+  mb.innerHTML = m.icon();
+  $("#prefsBtn").classList.toggle("on", view === "prefs");
+}
+
+window.treo = {
+  render(state) {
+    const prevPath = S.page.path;
+    S = state;
+    if (S.page.path !== prevPath) {
+      draft = null;
+      if (view === "chats" || view === "browse") view = sectionOf(S.page.path || "");
+    }
+    render();
+  },
+  avatar(name, url) {
+    if (typeof url !== "string" || !url.startsWith("data:image/")) return;
+    AV.set(norm(name), url);
+    if (view !== "prefs" && !document.activeElement?.matches("input")) render();
+  },
+};
+
+// ───────── events ─────────
+const cycleMode = () => {
+  const order = ["all", "priority", "mute"];
+  send("setting", { key: "mode", value: order[(order.indexOf(S.cfg.mode) + 1) % 3] });
+};
+
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { view = tab.dataset.tab; render(); return; }
+  const c = e.target.closest("[data-cmd]");
+  if (c) {
+    e.stopPropagation();
+    const cmd = c.dataset.cmd;
+    if (["back", "forward", "reload", "clear"].includes(cmd)) send(cmd);
+    else if (cmd === "pin") {
+      const name = ($("#pinName")?.value || "").trim();
+      if (!name) { $("#pinName")?.focus(); return; }
+      draft = null;
+      send("pin", { name, path: S.page.path });
+    } else if (cmd === "addpin") {
+      if (S.page.isThread) $("#pinName")?.focus();
+      else send("go", { path: "/direct/inbox/" });
+    } else if (cmd === "unpin") send("unpin", { id: c.dataset.id });
+    else if (cmd === "prio") { const pin = S.pins.find((p) => p.id === c.dataset.id); if (pin) send("pinPriority", { id: pin.id, on: !pin.priority }); }
+    else if (cmd === "toggle") send("setting", { key: c.dataset.key, value: !S.cfg[c.dataset.key] });
+    else if (cmd === "mode") send("setting", { key: "mode", value: c.dataset.mode });
+    else if (cmd === "theme") { S.cfg.theme = c.dataset.id; render(); send("setting", { key: "theme", value: c.dataset.id }); }
+    else if (cmd === "addprio") { const n = ($("#prioName")?.value || "").trim(); if (n) { send("priorityAdd", { name: n }); $("#prioName").value = ""; } }
+    else if (cmd === "unprio") send("priorityRemove", { name: c.dataset.name });
+    else if (cmd === "test") send("test", { kind: c.dataset.kind });
+    else if (cmd === "preview") send("preview", { sound: S.cfg[c.dataset.key] });
+    else if (cmd === "closePrefs") { view = sectionOf(S.page.path || ""); render(); }
+    return;
+  }
+  const ch = e.target.closest("[data-chat]");
+  if (ch) { send("openChat", { name: ch.dataset.chat, preview: ch.dataset.preview }); return; }
+  const g = e.target.closest("[data-go]");
+  if (g) send("go", { path: g.dataset.go });
+});
+
+$("#prefsBtn").addEventListener("click", () => { view = view === "prefs" ? sectionOf(S.page.path || "") : "prefs"; render(); });
+$("#modeBtn").addEventListener("click", cycleMode);
+$("#capTx").addEventListener("click", cycleMode);
+document.addEventListener("change", (e) => {
+  if (e.target.dataset && e.target.dataset.sound) send("setting", { key: e.target.dataset.sound, value: e.target.value });
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "pinName") draft = e.target.value;
+  if (e.target.id === "chatSearch") { query = e.target.value; render(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "pinName") $('[data-cmd="pin"]')?.click();
+  if (e.target.id === "prioName") $('[data-cmd="addprio"]')?.click();
+});
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+setInterval(() => { if (view === "activity" && S.activity.length && !document.activeElement?.matches("input")) render(); }, 30000);
+render();
+send("ready");
+</script>
+</body>
+</html>
