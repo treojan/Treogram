@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
-const ui = name => readFileSync(path.join(__dirname, "..", name), "utf8");
+const ui = name => readFileSync(path.join(__dirname, "..", name), "utf8")
+  .replace("/*__FEED_POLICY__*/null", JSON.stringify(require("./feed-policy.cjs")));
 
 let browser;
 before(async () => {
@@ -190,6 +191,23 @@ test("sidebar hides private alert previews, filters calls, mutes by sender and r
   assert.equal(await p.locator("#splitter").isVisible(),false);
   await p.click('[data-cmd="alerts"]');
   assert.deepEqual(await last(p),{t:"action",id:"alerts"});
+});
+
+test("every Settings category renders from the shipped defaults", async t => {
+  const p = await fixture(t,"settings",980);
+  const defaults = JSON.parse(ui("defaults.json"));
+  const actions = JSON.parse(ui("actions.json"));
+  const categories = await p.evaluate(({defaults,actions}) => {
+    settings.state({cfg:structuredClone(defaults),defaults,actions,version:"0.2.0",
+      profiles:[{id:"default",name:"Main account"}],activeProfile:"default",
+      stats:{gpu:true,app:2,uptime:1},privacy:[{name:"Settings",path:"config.json",bytes:42}]});
+    return CATS.map(c => [c.id,renderCat(c.id,true).length]);
+  },{defaults,actions});
+  assert.ok(categories.length >= 14);
+  assert.ok(categories.every(([,len]) => len > 50));
+  await p.evaluate(() => settings.go("updates"));
+  await p.click('[data-act="openReleases"]');
+  assert.equal((await last(p)).action,"openReleases");
 });
 
 test("model selection, feed review, Meta and note drafts require separate user actions", async t => {

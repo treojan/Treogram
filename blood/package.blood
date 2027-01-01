@@ -1,0 +1,19 @@
+Package {
+    name: "treogram"
+    version: "0.2.0-blood.1"
+    toolchain: "0.0.30"
+    entry: "treogram.main"
+    windows: Windows { product: "Treogram", description: "Treogram", icon: "treogram.ico" }
+    ffi: Ffi {
+        symbols: ["gtk_*", "webkit_*", "g_*", "WinHttp*", "Reg*", "SHGetFolderPathW", "treo_*", "@indirect", "Co*", "Create*", "K32GetProcessMemoryInfo", "Get*", "Set*", "ShowWindow", "UpdateWindow",
+            "DefWindowProcA", "RegisterClassExA", "IsZoomed", "IsIconic", "BringWindowToTop", "FindWindowA", "MoveFileExW", "CopyFileW", "DeleteFileW", "Post*", "DispatchMessageW", "TranslateMessage",
+            "Load*", "Destroy*", "Global*", "Shell*", "MessageBoxW", "PlaySoundW", "CloseHandle",
+            "IsWindow*", "MoveWindow", "SendMessageW", "lstrlenW", "Dwm*", "TrackPopupMenu", "AppendMenuW"]
+        linux: Link { libs: ["gtk-3", "webkit2gtk-4.1", "gobject-2.0", "gio-2.0"] }
+        windows: Link {
+            lib_dirs: ["vendor/lib"]
+            libs: ["WebView2LoaderStatic", "user32", "shell32", "ole32", "advapi32", "shlwapi", "version", "winmm", "winhttp", "dwmapi"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+}

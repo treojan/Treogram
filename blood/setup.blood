@@ -1,0 +1,113 @@
+namespace treogram
+
+priv const SETUP: u64 = 5
+priv const HKCU: u64 = 0xffffffff80000001
+priv const UNINSTALL: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Treogram"
+priv const RUN: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+
+priv fn registry(path: str, key: str, value: str) -> bool needs { Win } {
+    let data = wide(value)
+    Win.reg_set(HKCU, wide(path), wide(key), 1, data, (data.len() * 2).to_u32()) == 0
+}
+
+priv fn startup(on: bool) -> bool needs { Win } {
+    if on { return registry(RUN, "Treogram", "\"${executable()}\"") }
+    let code = Win.reg_clear(HKCU, wide(RUN), wide("Treogram"))
+    code == 0 || code == 2
+}
+
+priv fn link_path(folder: i32) -> str needs { Win } {
+    let buf = Vec.filled<u16>(260, 0)
+    if Win.folder(0, folder, 0, 0, mut buf) < 0 { return "" }
+    let n: u64 = 0
+    while n < buf.len() && buf[n] != 0 { n += 1 }
+    let dir = std.sys.utf16_slice_to_utf8(buf[0..n]) ?? return ""
+    std.path.join(dir, "Treogram.lnk")
+}
+
+// IShellLinkW::SetPath, then IPersistFile::Save. Use the user's shell
+// folders, which can be redirected independently of the profile directory.
+priv fn shortcut_file(target: str, path: str) -> bool needs { Win, Com, std.Unsafe } {
+    if path.is_empty() { return false }
+    let cls = [0x0000000000021401u64, 0x46000000000000c0]
+    let iid = [0x00000000000214f9u64, 0x46000000000000c0]
+    let persist = [0x000000000000010bu64, 0x46000000000000c0]
+    let obj: u64 = 0
+    let file: u64 = 0
+    if Win.create_object(cls, 0, 1, iid, mut obj) < 0 { return false }
+    defer { let _ = Com.simple(slot(obj, 2), obj) }
+    if Com.navigate(slot(obj, 20), obj, wide(target)) < 0 { return false }
+    if Com.query(slot(obj, 0), obj, persist, mut file) < 0 { return false }
+    defer { let _ = Com.simple(slot(file, 2), file) }
+    Com.save_link(slot(file, 6), file, wide(path), 1) >= 0
+}
+
+priv fn install_app(dst: str) -> bool needs { Win, std.sys.Fs } {
+    let src = std.sys.Fs.read(executable()) ?? return false
+    if !std.bytes.ends_with(src, "TREOSET2") { return false }
+    let app = std.bytes.Bytes.with_capacity(src.len())
+    app.push_bytes(src[0..src.len()-8])
+    app.push_str("TREOUI02")
+    std.sys.Fs.make_dir_all(std.path.parent(dst) ?? return false) ?? return false
+    std.sys.Fs.write_atomic(dst, app.view_of()) ?? return false
+    true
+}
+
+priv fn setup_message(mut a: App, v: std.json.Value) needs { Win, Com, std.Unsafe, std.sys.Fs, std.sys.Stdio } {
+    let hwnd = a.views[MAIN].hwnd
+    let target = std.path.join(a.install_dir, "Treogram.exe")
+    let op = text(v, "t")
+    if a.smoke {
+        if op == "shown" {
+            if install_app(target) && shortcut_file(target, std.path.join(a.install_dir, "test.lnk")) {
+                report("treogram-installer-test ok")
+                a.exit = true
+            } else { a.error = "Test extraction or shortcut failed." }
+        }
+        return
+    }
+    match op {
+        "shown" => present(hwnd)
+        "close" => a.exit = true
+        "min" => { let _ = Win.show(hwnd, 6) }
+        "folder" if a.installed => { let _ = Win.open(0, 0, wide(a.install_dir), 0, 0, 1) }
+        "launch" if a.installed => {
+            if Win.open(0, 0, wide(target), 0, 0, 1) > 32 { a.exit = true }
+        }
+        "install" if a.setup == "install" => {
+            eval_js(a, SETUP, "setup.step('webview','ok','',20)")
+            if !install_app(target) {
+                eval_js(a, SETUP, "setup.finish(false,'Quit Treogram from the tray and check that your Programs folder is writable.')")
+                return
+            }
+            eval_js(a, SETUP, "setup.step('copy','ok','',55)")
+            let registered = registry(UNINSTALL, "DisplayName", "Treogram") &&
+                registry(UNINSTALL, "DisplayVersion", VERSION) &&
+                registry(UNINSTALL, "InstallLocation", a.install_dir) &&
+                registry(UNINSTALL, "DisplayIcon", target) &&
+                registry(UNINSTALL, "UninstallString", "\"$target\" --uninstall")
+            if !registered {
+                eval_js(a, SETUP, "setup.finish(false,'Windows could not register Treogram for this account.')")
+                return
+            }
+            if !shortcut_file(target, link_path(2)) || (flag(v, "desktop") && !shortcut_file(target, link_path(16))) {
+                eval_js(a, SETUP, "setup.finish(false,'Treogram was installed but Windows could not create a shortcut.')")
+                return
+            }
+            a.installed = true
+            eval_js(a, SETUP, "setup.step('shortcuts','ok','',85);setup.step('register','ok','',100);setup.finish(true)")
+        }
+        "uninstall" if a.setup == "uninstall" => {
+            if Win.delete(wide(target)) == 0 {
+                eval_js(a, SETUP, "setup.finish(false,'Quit Treogram from the tray, then try again.')")
+                return
+            }
+            let _ = startup(false)
+            let _ = Win.delete(wide(link_path(2)))
+            let _ = Win.delete(wide(link_path(16)))
+            let _ = Win.reg_delete(HKCU, wide(UNINSTALL))
+            eval_js(a, SETUP, "setup.finish(true)")
+        }
+        _ => {}
+    }
+}

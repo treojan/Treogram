@@ -1,0 +1,53 @@
+namespace treogram
+
+priv const FILES: [str; 15] = ["themes.js", "instagram.js", "enhance.js", "media.js", "feed.js",
+    "sidebar.html", "settings.html", "popup.html", "defaults.json", "actions.json", "setup.html", "bell",
+    "blood-drop", "blood-pulse", "blood-echo"]
+
+priv fn resources() -> Map<str, str> needs { std.sys.Fs } {
+    let files = Map.new<str, str>()
+    for name in FILES {
+        if name == "bell" || name.starts_with("blood-") {
+            let sound = if name == "bell" { "pleasing-bell" } else { name.clone() }
+            let wav = std.sys.Fs.read("../ui/sounds/$sound.wav") ?? return Map.new<str, str>()
+            files.insert(name.clone(), std.enc.base64_str(wav, .Standard))
+            continue
+        }
+        let path = if name == "setup.html" { "../installer/ui/setup.html" } else { "../ui/$name" }
+        let text = std.sys.Fs.read_text(path) ?? ""
+        if text.is_empty() { return Map.new<str, str>() }
+        files.insert(name.clone(), text)
+    }
+    files
+}
+
+// Append the UI to the native executable. A bounded length and footer make
+// this independent of both the working directory and the install location.
+priv fn bundle(src: str, dst: str, installer: bool) -> bool needs { std.sys.Fs } {
+    let image = std.sys.Fs.read(src) ?? return false
+    if std.bytes.ends_with(image, "TREOSET2") || std.bytes.ends_with(image, "TREOUI02") { return false }
+    let files = resources()
+    if files.is_empty() { return false }
+    let json = std.json.encode(files)
+    let out = std.bytes.Bytes.with_capacity(image.len() + json.len() + 16)
+    out.push_bytes(image)
+    out.push_str(json)
+    out.push_u64_le(json.len())
+    out.push_str(if installer { "TREOSET2" } else { "TREOUI02" })
+    std.sys.Fs.write_atomic(dst, out.view_of()) ?? return false
+    true
+}
+
+priv fn assets(path: str, mut installer: bool) -> Map<str, str> needs { std.sys.Fs } {
+    let data = std.sys.Fs.read(path) ?? []
+    let end = data.len()
+    installer = end >= 16 && std.bytes.ends_with(data, "TREOSET2")
+    if installer || (end >= 16 && std.bytes.ends_with(data, "TREOUI02")) {
+        let n = std.bytes.load_u64_le(data, end - 16)
+        if n > end - 16 || n > 16777216 { return Map.new<str, str>() }
+        let json = std.text.from_utf8_slice(data[end - 16 - n..end - 16]) ?? ""
+        return std.json.decode<Map<str, str>>(json) ?? Map.new<str, str>()
+    }
+    if std.sys.Fs.exists("package.blood") ?? false { return resources() }
+    Map.new<str, str>()
+}

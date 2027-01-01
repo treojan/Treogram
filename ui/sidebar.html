@@ -417,6 +417,32 @@ html.hc :focus-visible{outline-width:3px}
 .tool-list .mi[aria-pressed=true] svg{color:var(--accent)}
 @media(max-width:304px){.nv{font-size:10px}.tools{padding:0 7px}.hd{padding-inline:12px}}
 @media(max-height:550px){.r-top,.r-nav,.r-bot{gap:1px}.rb{height:32px}.hd{height:46px}.nv{padding-block:4px}}
+.blood-notice{flex:none;display:flex;align-items:center;gap:9px;margin:7px 11px 9px;padding:8px 6px 8px 10px;
+  border:1px solid #703148;border-radius:10px;overflow:hidden;color:#fff1f2;
+  background:radial-gradient(ellipse 90px 75px at 5% 100%,#861339,transparent),linear-gradient(107deg,#420d21,#220b15 92%)}
+.blood-notice .ruby{width:33px;height:39px;flex:none}
+.blood-notice strong{font-size:12.5px;font-weight:650;line-height:1.3}
+.blood-notice .bc{flex:1;min-width:0}
+.blood-notice .ba{display:flex;align-items:center;gap:12px;margin:2px 0 -3px}
+.blood-notice button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:24px;color:#ff9bb0;font-size:11.5px;font-weight:600;white-space:nowrap}
+.blood-notice button:hover{color:#fff;text-decoration:underline}
+.blood-notice button:focus-visible{outline-color:#ffb1bc;border-radius:4px;outline-offset:1px}
+.blood-notice button.dismiss{width:25px;height:25px;flex:none;align-self:flex-start;color:#d4a3b0;border-radius:5px;margin-top:-4px}
+.blood-notice button.dismiss:hover{background:#ffffff1a;color:white}
+.blood-notice button:first-child{color:#ffe6ea}
+.blood-notice .ba button+button:before{content:"";height:10px;width:1px;background:#865065;margin-right:7px}
+@media(max-width:310px){.blood-notice{margin-inline:8px;gap:7px}.blood-notice strong{font-size:12px}.blood-notice .ruby{width:26px}}
+@media(max-height:460px){.blood-notice{padding-block:3px;margin-block:3px}.blood-notice .ruby{display:none}}
+.blood .mark{background:var(--ring)}
+.blood .sh [data-go="/direct/requests/"]{color:#ff92a4}
+.blood .hd{background:radial-gradient(ellipse at 0 0,#491026,transparent 75%)}
+.blood .nv.on,.blood .rb.on{background:linear-gradient(160deg,#521628,#32151f);box-shadow:inset 0 0 0 1px #80263e}
+.blood :is(.nv.on svg,.rb.on,.ib.on,.mi .ck,.pin.add.can .ring,.rpin.add.can,.feed-link svg:first-child,.note .bub .mus,.note-wrap:only-child .unset:after){color:#ff92a4}
+.blood :focus-visible{outline-color:#ff92a4}
+.blood .ft{border-color:#4d2032}
+.blood .srch{border-color:#482030}
+.blood .srch:hover{border-color:#8d3d54}
+.blood .note.you .av{border-color:#fc7794}
 </style>
 </head>
 <body>
@@ -557,6 +583,7 @@ function applyTheme(t, pageMode, hc, motion) {
     themingT = setTimeout(() => root.classList.remove("theming"), 360);
   }
   appliedTheme = key;
+  root.classList.toggle("blood", th?.id === "blood");
   for (const v of Object.values(THEME_VARS)) root.style.removeProperty(v);
   root.style.removeProperty("color-scheme");
   root.style.removeProperty("--shadow");
@@ -697,6 +724,27 @@ function navItems() {
   return items;
 }
 
+function bloodNotice() {
+  if (S.cfg.blood_notice_dismissed || !window.TREO_BLOOD?.active()) return "";
+  return `<aside class="blood-notice" aria-label="Blood limited edition">
+    <svg aria-hidden="true" class="ruby" viewBox="0 0 36 44">
+      <defs><radialGradient id="drop" cx=".65" cy=".82" r=".76"><stop stop-color="#ff634b"/><stop offset=".33" stop-color="#f00038"/><stop offset=".75" stop-color="#82022c"/><stop offset="1" stop-color="#ff7a84"/></radialGradient></defs>
+      <ellipse cx="18" cy="40" rx="17" ry="2.2" fill="none" stroke="#f67592" opacity=".5"/>
+      <path d="M18 1C15 11 5 18 5 25a13 13 0 1 0 26 0C31 18 21 10 18 1Z" fill="url(#drop)" stroke="#ff7f96" stroke-width=".9"/>
+      <path d="M17 8C14 13 6 22 9 29Q9 23 15 18Q19 14 17 8M12 33Q21 41 28 29Q21 36 12 33" fill="#ffdfd9"/>
+      <path d="M29 5l.9 4 3.1 1-3.1 1-.9 4-1-4-3-1 3-1Z" fill="#ffdece"/>
+    </svg>
+    <div class="bc">
+      <strong>New Blood theme &amp; sounds</strong>
+      <div class="ba">
+        <button data-cmd="bloodThemes" data-fk="bloodThemes">${S.cfg.theme === "blood" ? "View theme" : "Try Blood"}</button>
+        <button role="link" data-cmd="bloodRelease" data-fk="bloodRelease">Read More <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 10l8-8M3 2h7v7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      </div>
+    </div>
+    <button class="dismiss" data-cmd="dismissBlood" data-fk="dismissBlood" aria-label="Dismiss Blood announcement" title="Dismiss announcement">${ic("x",14)}</button>
+  </aside>`;
+}
+
 function viewFull() {
   let h = `<header class="hd">
     <div class="brand"><span class="mark">${MARK(19)}</span><span class="word">Treogram</span></div>
@@ -717,7 +765,7 @@ function viewFull() {
   const phone = S.page.isThread && S.loggedIn !== false
     ? `<button class="feed-link" data-cmd="phoneChat" data-fk="phoneChat" aria-haspopup="dialog" title="Open this conversation on your phone for view-once messages">${ic("mobile",19)}Open on phone${ic("fwd",15)}</button>` : "";
   h += `</nav>${tune}${phone}<div class="scroll" id="scroll">${secPinned()}${secChats()}</div>`;
-  h += updateBar() + footer();
+  h += bloodNotice() + updateBar() + footer();
   return h;
 }
 
@@ -939,6 +987,7 @@ function viewRail() {
 // ───────── render ─────────
 const isCompact = () => !S.overlay && (S.cfg.sidebar_mode === "compact" || window.innerWidth < 140);
 function render() {
+  window.TREO_BLOOD?.sync();
   LK = computeLook();
   applyLook();
   COMPACT = isCompact();
@@ -998,6 +1047,20 @@ window.treo = {
     if (!anchor || S.loggedIn === false || !S.page.isThread || S.page.path !== path) return;
     const id = /^\/direct\/t\/([A-Za-z0-9_]{1,128})\/*(?:[?#].*)?$/.exec(path)?.[1];
     if (!id || link !== `https://www.instagram.com/direct/t/${id}/`) return;
+    if (Array.isArray(image) && image.length === 49 && image.every(Number.isSafeInteger)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 57 * 6;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#000";
+      image.forEach((row, y) => {
+        for (let x = 0; x < 49; x++) {
+          if (Math.floor(row / 2 ** (48 - x)) % 2) ctx.fillRect(24 + 6*x, 24 + 6*y, 6, 6);
+        }
+      });
+      image = canvas.toDataURL();
+    }
     const qr = typeof image === "string" && image.startsWith("data:image/png;base64,");
     openPop("phoneForm", anchor, `<div class="phone-transfer">
       <strong>Continue on your phone</strong>
@@ -1504,6 +1567,13 @@ function toggleSection(id) {
 function cmd(name, el) {
   if (noteCmd(name, el)) return;
   switch (name) {
+    case "bloodThemes": case "bloodRelease": closePop(); send(name); break;
+    case "dismissBlood":
+      S.cfg.blood_notice_dismissed = true;
+      send("set", {key:"blood_notice_dismissed",value:true});
+      render();
+      $('[data-fk="f:settings"]')?.focus({preventScroll:true});
+      break;
     case "back": case "forward": case "reload": case "clear": closePop(); send(name); break;
     case "feed": case "agents": case "sidebar": case "notificationSettings": case "bookmark":
       if (name === "sidebar" && S.overlay) { closePop(); send("endOverlay"); break; }

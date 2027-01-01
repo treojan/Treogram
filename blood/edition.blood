@@ -1,0 +1,85 @@
+namespace treogram
+
+// January 2027 UTC. The browser uses the same half-open interval for
+// cached themes before the first native state update arrives.
+priv const BLOOD_RELEASE: str = "https://github.com/treojan/Treogram/releases/tag/blood-0.2.0-preview.1"
+
+priv fn blood_window(seconds: i64) -> bool {
+    seconds >= 1798761600 && seconds < 1801440000
+}
+
+priv fn blood_active(a: App) -> bool {
+    a.blood_available && setting(a, "theme") == "blood"
+}
+
+// Run once on startup and on the existing timer so a suspended PC can
+// cross the deadline without leaving a stale theme or a playing ringtone.
+priv fn sync_edition(mut a: App, seconds: i64) -> bool {
+    let available = blood_window(seconds)
+    let changed = available != a.blood_available
+    a.blood_available = available
+    if !available && setting(a, "theme") == "blood" {
+        let previous = setting(a, "blood_previous_theme")
+        let restore = if !valid_id(previous) || previous == "blood" { "instagram" } else { previous.clone() }
+        if restore.starts_with("custom-") {
+            let found = false
+            for row in list(a, "custom_themes") { if text(row, "id") == restore { found = true } }
+            if !found { restore = "instagram" }
+        }
+        set_string(mut a, "theme", restore)
+        return true
+    }
+    if changed { a.render = true }
+    changed
+}
+
+priv fn edition_sound(key: str, original: str) -> str {
+    match key {
+        "sound_message" | "sound_missed" if original == "soft" => "blood-drop"
+        "sound_priority" if original == "warm" => "blood-pulse"
+        "sound_call" if original == "ring-soft" => "blood-echo"
+        _ => original.clone()
+    }
+}
+
+priv fn alert_sound(a: App, key: str) -> str {
+    let original = setting(a, key)
+    if blood_active(a) && enabled(a, "blood_sounds") { return edition_sound(key, original) }
+    original
+}
+
+test "Blood is available throughout January UTC and expires at midnight" {
+    assert !blood_window(1798761599)
+    assert blood_window(1798761600)
+    assert blood_window(1801439999)
+    assert !blood_window(1801440000)
+}
+
+test "Blood sounds only replace the default sound in each slot" {
+    assert edition_sound("sound_message", "soft") == "blood-drop"
+    assert edition_sound("sound_priority", "warm") == "blood-pulse"
+    assert edition_sound("sound_call", "ring-soft") == "blood-echo"
+    assert edition_sound("sound_missed", "none") == "none"
+    assert edition_sound("sound_call", "custom-ring") == "custom-ring"
+    assert edition_sound("sound_priority", "bell") == "bell"
+}
+
+test "expiration restores the last theme and sounds without changing preferences" {
+    let a = App { files: Map.new<str,str>(), cfg: Map.new<str,std.json.Value>(), config_path:"", data:"",
+        smoke:true, queue:0, start:0, views:[], session:empty_session(), inbox:Inbox{recent:[]} }
+    set_string(mut a, "theme", "blood")
+    set_string(mut a, "blood_previous_theme", "ocean")
+    set_string(mut a, "sound_message", "soft")
+    set(mut a, "blood_sounds", .Bool { value:true })
+    assert sync_edition(mut a, 1801439999)
+    assert alert_sound(a, "sound_message") == "blood-drop"
+    assert setting(a, "sound_message") == "soft"
+    assert sync_edition(mut a, 1801440000)
+    assert setting(a, "theme") == "ocean"
+    assert alert_sound(a, "sound_message") == "soft"
+    assert !sync_edition(mut a, 1801440001)
+    set_string(mut a, "theme", "blood")
+    set_string(mut a, "blood_previous_theme", "custom-removed")
+    assert sync_edition(mut a, 1801440001)
+    assert setting(a, "theme") == "instagram"
+}

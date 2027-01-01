@@ -1,13 +1,8 @@
-# Treogram 0.2 — internal spec (shared by everyone working on the overhaul)
+# Treogram UI reference
 
-Treogram is a Rust app (tao + wry/WebView2) at the repo root. One native window holds three
-WebView2 views: **sidebar** (`ui/sidebar.html`), **main** (instagram.com, visible) and **watcher**
-(instagram.com, hidden, parked on the inbox to catch messages). Pop-up alert cards are their own
-window (`src/popup.rs` + `ui/popup.html`). **New in 0.2:** a separate **Settings window**
-(`src/settings.rs` + `ui/settings.html`), an **updater** (`src/http.rs`, `src/updater.rs`), and
-**page enhancements** injected into the main Instagram view (`ui/enhance.js`).
+The Blood host in [main.blood](../blood/main.blood) runs the desktop event loop. [webview.blood](../blood/webview.blood) handles Windows callbacks and checks message origins. [messages.blood](../blood/messages.blood) separates Instagram events from local sidebar, Settings and popup capabilities.
 
-`src/main.rs` is the hub: it owns every view and routes all messages. Only the hub edits it.
+This document records the UI conventions and original v2 interface design. For current behavior, see [the README](../README.md) and the message handlers.
 
 Design rules for all UI: Treogram has its own identity. Flat surfaces, hairline (1px) separators,
 small radius (`var(--radius)`, default 6px), no gradients except the user's theme ring, no glassy
@@ -29,8 +24,7 @@ shape/text, never by colour alone.
 
 ## Config
 
-`src/config.rs` (done) holds every setting with defaults and `sanitize()`. Field names are the
-keys used in messages below. Read it for the full list. Highlights: `theme`, `custom_themes[]`
+[defaults.json](../ui/defaults.json) defines the preferences. The host loads and updates them in [preferences.blood](../blood/preferences.blood). Settings include `theme`, `custom_themes[]`
 (`{id:"custom-…", name, mode:"dark"|"light", colors:{bg,surface,hi,btn,press,sep,text,sub,dim,
 accent,accent2,bubble}}`), `density`, `font`, `font_everywhere`, `ui_scale` (80–150), `radius`
 (0–14), `sidebar_side`, `sidebar_mode` ("expanded"|"compact"), `sidebar_width` (280–560),
@@ -186,57 +180,8 @@ plus `openSettings`, `checkUpdate`, `installUpdate`), `bookmarkRemove{id}`,
 `bookmarkAdd{path,title,collection}`, `shortcutAdd{label,path}`, `shortcutRemove{index}`,
 `switchProfile{id}`, `palette{}` (open the palette in the main page).
 
-## Settings window (`src/settings.rs` + `ui/settings.html`)
+## Settings
 
-Its own tao window (980×680, min 760×520, native title bar coloured by the hub), created on
-demand and destroyed when closed. HTML is injected like the sidebar: `/*__THEMES__*/` is replaced
-with ui/themes.js.
+The host opens [settings.html](../ui/settings.html) on demand and injects [themes.js](../ui/themes.js). Only this window can start the Settings integration worker. The operations are `models`, `curate`, `caption`, `note` and `meta`. The worker hands an allowlisted response to `settings.result`. Sending topics or drafts to the Instagram view takes a separate action.
 
-`window.settings.go("agents")` opens the tools page. Only the Settings IPC handler accepts
-`integration{op, ...}`. Operations are `models`, `curate`, `caption`, `note` and `meta`.
-The first lists local models. The three generation operations take `model` and `input`.
-`meta` takes a one-use Instagram user token. The worker returns `window.settings.result({op,data})`
-or `{op,error}`. Closing the window invalidates pending results. Settings can then request
-`reviewFeed{topics}`, `noteDraft{text}` or `viewPost{path}` by explicit user action.
-Neither the browser scripts nor the palette can initiate these network requests.
-
-Settings → hub (`window.ipc.postMessage(JSON.stringify({t, ...}))`):
-`ready`; `set{key, value}` (any top-level config key; nested objects are sent whole, e.g.
-`set{key:"quiet", value:{...}}`); `action{action, ...args}` where action ∈
-`checkUpdate, installUpdate, rollback, skipVersion, unskip, openRepo, openReleases, previewSound{sound},
-importSound{name, wav}` (wav = base64 of a 16-bit PCM mono 44.1 kHz WAV, ≤ 20 s), `deleteSound{id},
-importIcon{png}` (base64 256×256 PNG), `resetIcon, importChatBg{jpeg}` (base64, ≤ 1920px),
-`saveTheme{theme}` (a CustomTheme; hub assigns `custom-…` id if missing), `deleteTheme{id},
-exportTheme{id}` (hub shows a Save dialog), `importTheme{json}` (file text), `exportBackup,
-chooseBackup` (hub opens and reads a local backup with the native dialog), `resetSetting{key}`, `resetAll, openFolder{which: "data"|"config"|"logs"},
-clearLog, clearDrafts, clearWebData` (signs out), `addProfile{name}, switchProfile{id},
-renameProfile{id,name}, removeProfile{id}, refreshStats, test{kind:"message"|"call"}, restart`.
-
-Hub → settings: `window.settings.state(S)` (full) and `window.settings.patch(partial)`
-(e.g. `{update}` or `{stats}`), and `window.settings.toast(text, kind)`.
-`S = { cfg, look, version, builtinThemes (also TREO_THEMES), sounds:{message:[[id,label]], call:[[id,label]], custom:[{id,name}]},
-actions:[[id,label,defaultKey]], menuItems:[[id,label]], update:{state, version, notes, published,
-progress, error, lastCheck, canRollback, previous}, stats:{total, app, webview, processes:[{name,
-pid, mb, cpu}], uptime, gpu}, privacy:[{name, path, bytes, note}], profiles:[{id,name}],
-activeProfile, platform:{windows, webview2, arch}, repo:"https://github.com/treojan/Treogram",
-iconCustom: bool, iconPreview: string, chatBgImage: bool, chatBgPreview: string }`.
-update.state ∈ `idle | checking | upToDate | available | downloading | ready | error | offline |
-rateLimited | disabled`.
-
-Categories (left nav, with a search box that filters settings by label across categories):
-General · Appearance · Themes · Sounds · Notifications · Messaging · Privacy & Security ·
-Accessibility · Keyboard Shortcuts · Performance · Updates · Advanced · About Treogram.
-Every control saves immediately (live preview) and has a small "reset" affordance when it differs
-from the default; Advanced has "Restore all defaults" (confirm).
-
-## Updater
-
-Repo `treojan/Treogram`. Release assets (made by `.github/workflows/release.yml`):
-`Treogram-Setup.exe` (new installs), `treogram-x64.exe` (the app, used by updates),
-`update-manifest.json`, `update-manifest.json.sig` (raw 64-byte Ed25519 signature of the exact
-manifest bytes). Manifest:
-`{"version":"0.2.0","exe":"treogram-x64.exe","sha256":"<hex>","size":123,
-"min_windows_build":17763,"published":"<rfc3339>"}`. Public key (Ed25519, raw 32 bytes hex):
-`6a3edf433bd8554ac1541aec6213317a4e0440332992dbdb84636357a9a73865`. The private key lives
-outside the repo (`%USERPROFILE%\.treogram-signing\release-key.pem`) and in the GitHub secret
-`TREOGRAM_SIGNING_KEY` (PEM text).
+Settings changes take effect in memory and are written atomically on the next timer tick or shutdown. The manual update flow opens GitHub Releases. See [the release guide](RELEASING.md) for signing and compatibility.

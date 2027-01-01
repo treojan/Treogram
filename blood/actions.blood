@@ -1,0 +1,187 @@
+namespace treogram
+
+priv fn present(hwnd: u64) needs { Win } {
+    let _ = Win.show(hwnd, 9)
+    let _ = Win.foreground(hwnd)
+}
+
+priv fn settings_window(mut a: App, category: str) needs { Win, Com, std.Unsafe } {
+    if a.environment == 0 { return }
+    a.settings_page = category.clone()
+    if a.views[SETTINGS].hwnd == 0 { request_view(mut a, SETTINGS) }
+    present(a.views[SETTINGS].hwnd)
+    if a.views[SETTINGS].ready && !category.is_empty() {
+        eval_js(a, SETTINGS, "settings.go(${quoted(category)})")
+    }
+}
+
+priv fn open_chat(mut a: App, name: str, preview: str) needs { Win, Com, std.Unsafe } {
+    if name.is_empty() || name.len() > 320 { return }
+    let request = "window.__treoOpenChat?.(${quoted(name)},${quoted(preview)})"
+    if a.path.starts_with("/direct/") { eval_js(a, MAIN, request) }
+    else { a.pending_chat = request; navigate(a, INBOX) }
+}
+
+priv fn palette(a: App, refresh: bool) needs { Win, Com, std.Unsafe } {
+    let rows: Vec<str> = []
+    for cmd in actions(a) {
+        rows.push("{kind:'action',value:${quoted(cmd[0])},title:${quoted(cmd[1])},sub:${quoted(cmd[2])}}")
+    }
+    for key in ["pins", "bookmarks", "shortcuts"] {
+        for item in list(a, key) {
+            let name = if key == "bookmarks" { text(item, "title") }
+                else if key == "shortcuts" { text(item, "label") } else { text(item, "name") }
+            rows.push("{kind:'go',value:${json(item, "path")},title:${quoted(name)}}")
+        }
+    }
+    let chats = std.json.decode<Vec<std.json.Value>>(a.chats) ?? []
+    for row in chats {
+        rows.push("{kind:'chat',value:${json(row, "name")},title:${json(row, "name")}}")
+    }
+    let method = if refresh { "update" } else { "open" }
+    eval_js(a, MAIN, "window.__treoPalette?.$method([${std.text.join(rows, ",")}])")
+}
+
+priv fn change_list(mut a: App, op: str, v: std.json.Value) needs { Win } {
+    let key = match op {
+        "pin" | "unpin" | "pinPriority" => "pins"
+        "priorityAdd" | "priorityRemove" => "priority"
+        "bookmarkAdd" | "bookmarkRemove" | "bookmark" => "bookmarks"
+        "shortcutAdd" | "shortcutRemove" => "shortcuts"
+        "saveTheme" | "deleteTheme" => "custom_themes"
+        "addProfile" | "renameProfile" | "removeProfile" => "profiles"
+        _ => return
+    }
+    let rows = list(a, key)
+    let name = text(v, "name").trim()
+    let path = text(v, "path")
+    let id = text(v, "id")
+    let new_id = "item-${Win.ticks()}"
+    if op == "unpin" || op == "bookmarkRemove" || op == "removeProfile" || op == "deleteTheme" {
+        if key == "profiles" && id == a.profile_id { return }
+        rows.retain { row => text(row, "id") != id }
+        if key == "custom_themes" && id == setting(a, "theme") { set_string(mut a, "theme", "instagram") }
+    } else if op == "shortcutRemove" {
+        let _ = rows.remove(number(v, "index")) ?? return
+    } else if key == "priority" {
+        rows.retain { row => normalized(row.as_str() ?? "") != normalized(name) }
+        if op == "priorityAdd" && !name.is_empty() && rows.len() < 200 { rows.push(.Str { value: name.clone() }) }
+    } else if op == "pinPriority" || op == "renameProfile" {
+        for i in 0..rows.len() {
+            if text(rows[i], "id") != id { continue }
+            let item = std.json.decode<Map<str, std.json.Value>>(rows[i].encode()) ?? return
+            if op == "pinPriority" { item.insert("priority", .Bool { value: flag(v, "on") }) }
+            else if !name.is_empty() { item.insert("name", .Str { value: name.clone() }) }
+            rows[i] = std.json.Value.parse(std.json.encode(item)) ?? return
+        }
+    } else if op == "saveTheme" {
+        let theme = v.get("theme") ?? return
+        let theme_id = text(theme, "id")
+        if !valid_id(theme_id) || !theme_id.starts_with("custom-") { return }
+        let colors = std.json.decode<Map<str, str>>(json(theme, "colors")) ?? return
+        for key in colors.keys_view() {
+            let color = colors.get(key) ?? return
+            if !valid_color(color) { return }
+        }
+        rows.retain { row => text(row, "id") != theme_id }
+        if rows.len() >= 50 { return }
+        rows.push(theme)
+        set_string(mut a, "theme", theme_id)
+    } else {
+        let item = Map.new<str, std.json.Value>()
+        item.insert("id", .Str { value: new_id })
+        if key == "profiles" {
+            if name.is_empty() || rows.len() >= 10 { return }
+            item.insert("name", .Str { value: name.clone() })
+        } else {
+            if !valid_path(path) { return }
+            rows.retain { row => text(row, "path") != path }
+            item.insert("path", .Str { value: path.clone() })
+            if key == "pins" {
+                if name.is_empty() || rows.len() >= 60 || thread_length(path, false) == 0 { return }
+                item.insert("name", .Str { value: name.clone() })
+                item.insert("priority", .Bool { value: false })
+            } else if key == "shortcuts" {
+                if rows.len() >= 20 { return }
+                item.insert("label", .Str { value: text(v, "label") })
+            } else {
+                if rows.len() >= 1000 { return }
+                item.insert("title", .Str { value: text(v, "title") })
+                let collection = text(v, "collection")
+                item.insert("collection", .Str { value: collection.clone() })
+                let collections = std.json.decode<Vec<str>>(entry(a, "collections")) ?? []
+                if !collection.is_empty() && !collections.contains(collection) && collections.len() < 100 {
+                    collections.push(collection.clone())
+                    set(mut a, "collections", std.json.Value.parse(std.json.encode(collections)) ?? return)
+                }
+                item.insert("ts", std.json.Value.from_u64(Win.ticks()))
+            }
+        }
+        rows.push(std.json.Value.parse(std.json.encode(item)) ?? return)
+    }
+    put_list(mut a, key, rows)
+}
+
+priv fn command(mut a: App, id: str, from_page: bool) needs { Win, Com, std.Unsafe } {
+    match id {
+        "home" => navigate(a, "/")
+        "inbox" => navigate(a, INBOX)
+        "explore" => navigate(a, "/explore/")
+        "reels" => navigate(a, "/reels/")
+        "profile" => navigate(a, a.profile)
+        "settings" | "openSettings" => settings_window(mut a, "")
+        "agents" => settings_window(mut a, "agents")
+        "notificationSettings" => settings_window(mut a, "notifications")
+        "palette" => palette(a, from_page)
+        "search" => palette(a, false)
+        "alerts" => {
+            a.overlay = true
+            a.render = true
+            layout(a)
+            render_sidebar(mut a)
+            eval_js(a, SIDE, "treo.alerts()")
+        }
+        "feed" => {
+            present(a.views[MAIN].hwnd)
+            eval_js(a, MAIN, "window.__treoFeed?.open()")
+        }
+        "notes" | "noteMusic" => eval_js(a, MAIN, "window.__treoNotes?.({music:${id == "noteMusic"}})")
+        "pip" | "emoji" | "media" | "bookmark" => eval_js(a, MAIN, "window.__treoRun?.(${quoted(id)})")
+        "focus" | "messagesOnly" => {
+            let key = if id == "focus" { "focus_mode" } else { "messages_only" }
+            let on = !enabled(a, key)
+            configure(mut a, key, .Bool { value: on })
+            if on && id == "messagesOnly" { navigate(a, INBOX) }
+        }
+        "sidebar" => {
+            let mode = if setting(a, "sidebar_mode") == "compact" { "expanded" } else { "compact" }
+            configure(mut a, "sidebar_mode", .Str { value: mode })
+        }
+        "dnd" => {
+            let mode = match setting(a, "mode") { "all" => "priority", "priority" => "mute", _ => "all" }
+            configure(mut a, "mode", .Str { value: mode })
+        }
+        "theme" => {
+            let current = setting(a, "theme")
+            eval_js(a, SIDE, "window.ipc.postMessage(JSON.stringify({t:'set',key:'theme',value:TREO_THEMES[(TREO_THEMES.findIndex(t=>t.id===${quoted(current)})+1)%TREO_THEMES.length].id}))")
+        }
+        "reload" => eval_js(a, MAIN, "location.reload()")
+        "clearActivity" => { a.activity.clear(); a.render = true }
+        _ => {}
+    }
+}
+
+priv fn palette_pick(mut a: App, v: std.json.Value) needs { Win, Com, std.Unsafe } {
+    let value = text(v, "value")
+    match text(v, "kind") {
+        "action" => command(mut a, value, false)
+        "go" | "bookmark" => navigate(a, value)
+        "chat" => open_chat(mut a, value, "")
+        "search" => {
+            let path = "/explore/search/keyword/?q="
+            std.url.encode_form(mut path, value)
+            navigate(a, path)
+        }
+        _ => {}
+    }
+}

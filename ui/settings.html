@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Treogram Settings</title>
 <style>
-/* Neutral defaults (the same bases as config.rs DARK_BASE / LIGHT_BASE). The look from the
+/* Neutral defaults. The look from the
    hub overrides them on :root, so every colour below comes from a variable. */
 :root{
   --bg:#0c0c0e; --elev:#141417; --hi:#1d1d21; --btn:#26262b; --press:#33333a; --sep:#232328;
@@ -435,6 +435,49 @@ details.raw pre{margin:0;border-top:1px solid var(--sep);padding:12px 14px;max-h
 .agent-line b{flex:none;width:56px}
 .agent [role="alert"]{color:var(--danger)}
 .agent details>summary{cursor:pointer;font-size:13px;color:var(--sub)}
+/* January edition. Static highlights and translucent lacquer keep the artwork
+   sharp at fractional zoom without a canvas or an animation loop. */
+.blood-hero{position:relative;isolation:isolate;overflow:hidden;container-type:inline-size;margin:4px 0 22px;
+  border:1px solid #803349;border-radius:max(11px,var(--radius));color:#fff4f3;
+  background:radial-gradient(ellipse 62% 130% at 91% 10%,#811b39 0%,#3b0a1c 51%,transparent 86%),
+  radial-gradient(ellipse at 27% 117%,#571226,transparent 72%),#190810}
+.blood-hero .art{position:absolute;inset:0 0 0 auto;height:calc(100% - 38px);width:53%;z-index:-1;pointer-events:none}
+.blood-copy{padding:21px 24px 19px;width:68%;background:linear-gradient(90deg,#19081042,transparent)}
+.blood-kicker{display:flex;align-items:center;gap:9px;font-size:10px;font-weight:700;letter-spacing:.16em;
+  text-transform:uppercase;color:#ffb8c4}
+.blood-kicker:before{content:"";height:1px;width:21px;background:#ed627d}
+.blood-copy h2{color:#fff7f3;font:italic 52px/1.07 Georgia,"Times New Roman",serif;letter-spacing:-.055em;margin:7px 0 6px}
+.blood-copy p{color:#ecc1cb;max-width:30em;margin:0 0 15px;font-size:13px;line-height:1.5}
+.blood-actions,.blood-listen,.blood-listen button,.blood-use,.blood-info{display:flex;align-items:center;gap:7px}
+.blood-actions{flex-wrap:wrap;gap:8px 16px}
+.blood-use,.blood-info,.blood-listen button{font-size:12px;font-weight:600;cursor:pointer;color:inherit}
+.blood-use{background:#fff2f1;color:#5a0921;padding:0 16px;min-height:34px;border-radius:7px}
+.blood-use:hover{background:#ffdae2}
+.blood-use[aria-pressed="true"]{background:#551326;color:#ffced7;box-shadow:inset 0 0 0 1px #bd4a67}
+.blood-info{color:#ffd3dc;min-height:32px}
+.blood-info:hover{text-decoration:underline}
+.blood-listen{background:#14070edb;border-top:1px solid #ffc4d724;padding:10px 20px;gap:5px 10px;flex-wrap:wrap}
+.blood-listen span{font-size:11.5px;color:#dbacb6;margin-right:auto}
+.blood-listen button{line-height:1;min-height:28px;padding:0 10px;border:1px solid #794055;border-radius:18px}
+.blood-listen button svg{color:#ff92a5}
+.blood-listen button:hover,.blood-listen button:active{background:#682039;border-color:#e97891}
+.blood-hero button:focus-visible{outline-color:#ffc3d0}
+@container (max-width:505px){
+  .blood-copy{padding:16px;width:74%}.blood-copy h2{font-size:43px}
+  .blood-copy p{max-width:22ch}.blood-listen{padding:9px 14px;gap:6px}
+  .blood-listen span{width:100%}.blood-hero .art{width:48%;right:-3%}
+}
+@container (max-width:335px){
+  .blood-copy{width:100%}.blood-copy p{max-width:21ch}
+  .blood-hero .art{height:58%;width:41%;top:22px;opacity:.86}
+  .blood-listen button{padding-inline:8px}.blood-listen{padding-inline:9px}
+}
+:root.blood .mark{background:var(--ring)}
+:root.blood .ni[aria-current="page"]{background:linear-gradient(90deg,#4b1628,#32131e);color:#fff0f3}
+:root.blood .ni[aria-current="page"]::before{background:#ff7392}
+:root.blood :is(a,.link,.ni[aria-current="page"] svg){color:#ff94a9}
+:root.blood :focus-visible{outline-color:#ff94a9}
+:root.blood .tc.on{border-color:#fb7a95;box-shadow:inset 0 0 0 1px #fb7a95}
 </style>
 </head>
 <body>
@@ -467,6 +510,7 @@ details.raw pre{margin:0;border-top:1px solid var(--sep);padding:12px 14px;max-h
 <div id="modal"></div>
 <input type="file" id="fileIcon" accept=".png,.ico" hidden>
 <input type="file" id="fileChatBg" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
+<input type="file" id="fileBackup" accept=".json" hidden>
 <input type="file" id="fileTheme" accept=".treotheme,.json" hidden>
 <input type="file" id="fileSound" accept=".mp3,.wav,.ogg" hidden>
 
@@ -568,7 +612,7 @@ const CATS = [
 ];
 const catOf = (id) => CATS.find((c) => c.id === id) || CATS[0];
 
-// Mirror of Config::default() in src/config.rs (used for "reset" affordances).
+// Offline preview of ui/defaults.json (used for "reset" affordances).
 const DEF = {
   mode: "all", notify_messages: true, notify_calls: true, notify_missed: true, notify_typing: true, show_previews: true,
   quiet: { enabled: false, start: 1320, end: 480, allow_priority: true, allow_calls: true },
@@ -582,7 +626,7 @@ const DEF = {
   reduced_motion: false, colorblind: "none", high_contrast: false, underline_links: false,
   drafts: true, custom_menu: true, menu_items: ["copy", "paste", "save", "copyLink", "openBrowser", "bookmark", "pip", "emoji"],
   video_controls: true, video_speed: 100, focus_mode: false, messages_only: false, keys: {},
-  gpu: true, watcher: true, trim_when_hidden: true, auto_update: true, update_channel: "stable", install_on_quit: true, skipped_version: "",
+  gpu: true, watcher: true, trim_when_hidden: true, auto_update: false, update_channel: "stable", install_on_quit: true, skipped_version: "",
 };
 const FONTS = [
   ["system", "System", '"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif'],
@@ -730,6 +774,7 @@ function applyLook(look) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.colorScheme = mode;
   root.dataset.mode = mode;
+  root.classList.toggle("blood", look.themeId === "blood" && !!look.theme);
   root.classList.toggle("reduced-motion", !!look.reducedMotion);
   root.classList.toggle("underline-links", !!look.underlineLinks);
   root.classList.toggle("high-contrast", !!look.highContrast);
@@ -1029,7 +1074,7 @@ function catAppearance() {
 
   const tb = c.titlebar || "theme";
   h += sec("Window",
-    row({ path: "titlebar", label: "Title bar colour", desc: tb === "theme" ? "Matches your theme." : tb === "system" ? "Uses Windows' own colours." : "A colour of your choice.", s: "titlebar caption colour color",
+    row({ path: "titlebar", label: "Title bar colour", desc: tb === "theme" ? "Follows your theme on supported versions of Windows." : tb === "system" ? "Uses Windows' own colours." : "A colour of your choice.", s: "titlebar caption colour color",
       ctl: (tb === "custom" ? colorCtl("titlebar_color", "Title bar colour") : "") + seg("titlebar", [["theme", "Theme"], ["system", "Windows"], ["custom", "Custom"]], "Title bar colour") }) +
     iconRow());
   h += chatBgSection();
@@ -1098,11 +1143,76 @@ function themeCard(id, p, isCustom) {
       ${isCustom ? iconBtn(I.edit(14), "editTheme", "Edit " + p.name, `data-id="${esc(id)}"`) + iconBtn(I.download(14), "exportTheme", "Export " + p.name, `data-id="${esc(id)}"`)
         : iconBtn(I.copy(14), "editTheme", "Duplicate & edit " + p.name, `data-id="${esc(id)}"`)}</div></div>`;
 }
+function bloodFeature() {
+  const on = cfg().theme === "blood";
+  const sounds = [["drop","Drop","messages"],["pulse","Pulse","hearted chats"],["echo","Echo","calls"]];
+  return `<section class="blood-hero" aria-label="Blood limited edition" data-s="Blood January limited edition theme sounds crimson dark">
+    <svg class="art" viewBox="0 0 360 258" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <defs>
+        <radialGradient id="ruby" cx=".66" cy=".72" r=".72">
+          <stop stop-color="#ff3260"/><stop offset=".26" stop-color="#ec002f"/><stop offset=".58" stop-color="#97012b"/>
+          <stop offset=".83" stop-color="#4b061b"/><stop offset="1" stop-color="#ff7386"/>
+        </radialGradient>
+        <linearGradient id="facet" x1=".15" y1=".55" x2=".91" y2=".33">
+          <stop stop-color="#fff2de"/><stop offset=".1" stop-color="#fa5b77"/><stop offset=".26" stop-color="#e10039"/>
+          <stop offset=".66" stop-color="#70001e"/><stop offset="1" stop-color="#ffc3a9"/>
+        </linearGradient>
+        <linearGradient id="flare" x2=".85" y2="1">
+          <stop stop-color="#fff0e3"/><stop offset=".44" stop-color="#ffb3b9"/><stop offset="1" stop-color="#ff2958" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="glimmer"><stop stop-color="#ff3353" stop-opacity=".74"/><stop offset="1" stop-color="#fa0040" stop-opacity="0"/></radialGradient>
+        <path id="spark" d="M0 -9 Q.7 -.8 6.5 0 Q.6 .7 0 9 Q-.7 .6 -6.5 0 Q-.6 -.8 0 -9Z"/>
+      </defs>
+      <ellipse fill="url(#glimmer)" cx="211" cy="161" rx="139" ry="103" opacity=".48"/>
+      <g fill="none" stroke="#f46884" stroke-width=".7">
+        <ellipse cx="208" cy="202" rx="130" ry="19" opacity=".37"/>
+        <ellipse cx="208" cy="202" rx="90" ry="13" opacity=".55"/>
+        <ellipse cx="208" cy="202" rx="63" ry="8" stroke="#ffadb9" opacity=".75"/>
+        <ellipse cx="208" cy="202" rx="188" ry="28" opacity=".15"/>
+        <path d="M55 166C49 63 263 6 305 53S211 190 110 165" opacity=".38"/>
+        <path d="M28 132C96 207 347 124 355 14" opacity=".4"/>
+      </g>
+      <ellipse fill="url(#glimmer)" cx="208" cy="201" rx="77" ry="10"/>
+      <g transform="translate(208 20)">
+        <path d="M0 0C-5 42-60 77-60 117A60 60 0 0 0 60 117C60 76 5 42 0 0Z" fill="url(#ruby)" stroke="url(#facet)" stroke-width="1.7"/>
+        <path d="M0 1C-6 46-72 94-48 139C-52 92 22 75 0 1Z" fill="url(#facet)"/>
+        <path d="M0 2C0 62-49 99-37 137C-33 99 38 96 0 2Z" fill="#410316" opacity=".8"/>
+        <path d="M-6 27C-20 63-54 82-55 108C-47 86-12 65-6 27" fill="url(#flare)"/>
+        <path d="M9 36C36 72 77 116 31 156C48 124 41 93 9 36Z" fill="url(#facet)" opacity=".82"/>
+        <path d="M-53 130C-32 174 20 104 53 130C40 185-43 190-53 130Z" fill="url(#ruby)"/>
+        <path d="M-43 146C-25 176 27 183 47 139C22 174-25 168-43 146" fill="#ff896f"/>
+        <path d="M-49 102Q-57 126-39 139Q-52 118-44 94Z" fill="#fff8e7" opacity=".94"/>
+        <path d="M22 62Q61 104 47 126Q54 107 22 62" fill="#ffbeb8"/>
+        <ellipse cx="-29" cy="84" rx="3.5" ry="9.5" transform="rotate(35 -29 84)" fill="#fff2e5"/>
+      </g>
+      <g fill="#ffded3">
+        <use href="#spark" x="108" y="92"/><use href="#spark" x="276" y="61"/>
+        <use href="#spark" x="304" y="150"/><use href="#spark" x="146" y="199"/>
+        <circle cx="137" cy="57" r="1.5"/><circle cx="93" cy="149" r="1.4"/>
+        <circle cx="284" cy="125" r="1.1"/><circle cx="142" cy="104" r="1.1"/>
+      </g>
+    </svg>
+    <div class="blood-copy">
+      <div class="blood-kicker">Limited edition</div>
+      <h2>Blood</h2>
+      <p>Black cherry, ruby glass and three new alert sounds.<br>Available through January 31 UTC.</p>
+      <div class="blood-actions">
+        <button class="blood-use" data-act="applyTheme" data-id="blood" data-fk="theme:blood" aria-pressed="${on}">${on ? I.check(14)+" Blood active" : "Use Blood"}</button>
+        <button class="blood-info" data-act="bloodRelease" data-fk="bloodRelease">Read More ${I.external(13)}</button>
+      </div>
+    </div>
+    <div class="blood-listen" role="group" aria-label="Preview notification sounds">
+      <span>Preview sounds</span>
+      ${sounds.map(([id,name,slot]) => `<button data-act="bloodPreview" data-id="${id}" data-fk="blood:${id}" aria-label="Preview ${name} for ${slot}" title="Preview ${name} for ${slot}">${I.play(12)}${name}</button>`).join("")}
+    </div>
+  </section>`;
+}
 function catThemes(inSearch) {
   if (ui.editing && !inSearch) return themeEditor();
-  const builtins = BUILTIN().map((t) => themeCard(t.id, paletteOf(t.id), false)).join("");
+  const edition = window.TREO_BLOOD?.sync() ? bloodFeature() : "";
+  const builtins = BUILTIN().filter(t => t.id !== "blood").map((t) => themeCard(t.id, paletteOf(t.id), false)).join("");
   const customs = (cfg().custom_themes || []).map((t) => themeCard(t.id, paletteOf(t.id), true)).join("");
-  let h = sec("Built-in", `<div class="tgrid">${builtins}</div>`, { bare: true, note: "“Instagram” keeps Instagram's own colours and follows its light or dark setting." });
+  let h = edition + sec("Built-in", `<div class="tgrid">${builtins}</div>`, { bare: true, note: "“Instagram” keeps Instagram's own colours and follows its light or dark setting." });
   h += sec("Your themes", customs ? `<div class="tgrid">${customs}</div>` : `<div class="group"><div class="empty" data-s="custom themes my own new">No themes of your own yet. Duplicate one above, or start a new one.</div></div>`,
     { bare: true, aside: btn("New theme", "newTheme", { cls: "sm", icon: I.plus() }) + btn("Import…", "importTheme", { cls: "sm ghost", icon: I.upload(14) }) });
   return h;
@@ -1194,24 +1304,34 @@ function leaveEditor() {
 }
 
 // ═════════════════════════════ Sounds ═════════════════════════════
-function soundOptions(kind) {
+function soundOptions(kind, path) {
   const snd = S.sounds || {};
   const custom = (snd.custom || cfg().custom_sounds || []).map((c) => [c.id, c.name]);
   const customIds = new Set(custom.map(([id]) => id));
   const builtins = ((kind === "call" ? snd.call : snd.message) || []).filter(([id]) => !customIds.has(id));
-  const groups = [{ items: builtins }];
+  const blood = cfg().theme === "blood" && cfg().blood_sounds && window.TREO_BLOOD?.active();
+  const groups = [{ items: builtins.map(([id,label]) => {
+    if (!blood || id !== S.defaults?.[path]) return [id,label];
+    const name = path === "sound_call" ? "Echo" : path === "sound_priority" ? "Pulse" : "Drop";
+    return [id, "Blood · " + name];
+  }) }];
   if (custom.length) groups.push({ label: "Your sounds", items: custom });
   return groups;
 }
 function soundRow(path, label, desc, kind) {
   const v = getPath(path);
   return row({ path, label, desc, s: "sound tone " + kind,
-    ctl: select(path, soundOptions(kind.startsWith("call") ? "call" : "message"), label + " sound") + (v && v !== "none"
+    ctl: select(path, soundOptions(kind.startsWith("call") ? "call" : "message", path), label + " sound") + (v && v !== "none"
       ? `<button class="btn icon" data-act="previewSound" data-path="${path}" title="Play" aria-label="Play the ${esc(label)} sound">${I.play()}</button>`
       : `<span class="btn icon ghost" aria-hidden="true" style="visibility:hidden"></span>`) });
 }
 function catSounds() {
-  let h = sec("Alert sounds",
+  let h = cfg().theme === "blood" && window.TREO_BLOOD?.active() ? sec("Blood", row({
+    path: "blood_sounds", label: "Blood alert sounds",
+    desc: "Use Drop for messages, Pulse for hearted chats and Echo for calls. Custom sounds and silent alerts stay as set.",
+    ctl: toggle("blood_sounds", "Blood alert sounds"), s: "blood alert drop pulse echo"
+  })) : "";
+  h += sec("Alert sounds",
     soundRow("sound_message", "Texts", "Everyone else's messages.", "message text") +
     soundRow("sound_priority", "Hearted texts", "Messages from people you've hearted.", "message hearted priority") +
     soundRow("sound_call", "Calls", "Rings until you answer or they hang up.", "call ring") +
@@ -1520,24 +1640,23 @@ function toPath(input) {
 function catPrivacy() {
   const items = [
     [I.lock(18), "Treogram never sees your password", "You sign in on Instagram's own page, inside Treogram. Your sign-in stays in Instagram's cookies on this PC, like in a browser."],
-    [I.globe(18), "Network requests", "The embedded browser loads Instagram and the resources Instagram uses. Treogram checks GitHub Releases for updates, and it can contact Microsoft to install WebView2 if needed."],
+    [I.globe(18), "Network requests", "The embedded browser loads Instagram and the resources Instagram uses. The tools in Settings contact local Ollama or the Instagram API only when you request them. Release links open in your browser."],
     [I.pc(18), "Your settings stay on this PC", "Settings, bookmarks, themes and sounds are files in your user folders, listed below. Nothing is synced or uploaded."],
   ];
   let h = sec("In plain words", `<div class="explain">${items.map(([ic, t, d]) => `<div class="li" data-s="${esc("privacy " + t + " " + d)}">${ic}<div class="grow"><div class="t" style="white-space:normal;font-weight:600">${esc(t)}</div><div class="rd" style="white-space:normal">${esc(d)}</div></div></div>`).join("")}</div>`);
   const pv = S.privacy || [];
-  const total = pv.reduce((s, x) => s + (Number(x.bytes) || 0), 0);
   h += sec("What's stored on this PC", pv.length
     ? `<table class="tbl" data-s="storage data stored size folders ${esc(pv.map((x) => x.name).join(" "))}"><thead><tr><th>What</th><th class="r">Size</th></tr></thead><tbody>${pv.map((x) => `<tr>
-        <td><div style="font-weight:500">${esc(x.name)}</div>${x.note ? `<div class="rd">${esc(x.note)}</div>` : ""}<div class="path" title="${esc(x.path)}">${esc(x.path)}</div></td><td class="r">${esc(bytes(x.bytes))}</td></tr>`).join("")}
-        <tr><td style="font-weight:600">Total</td><td class="r" style="font-weight:600">${esc(bytes(total))}</td></tr></tbody></table>`
+        <td><div style="font-weight:500">${esc(x.name)}</div>${x.note ? `<div class="rd">${esc(x.note)}</div>` : ""}<div class="path" title="${esc(x.path)}">${esc(x.path)}</div></td><td class="r">${x.bytes == null ? "—" : esc(bytes(x.bytes))}</td></tr>`).join("")}
+        </tbody></table>`
     : `<div class="empty" data-s="storage data stored">Nothing measured yet.</div>`,
     { aside: btn("Open data folder", "openFolder", { cls: "sm ghost", icon: I.folder(14), attrs: 'data-which="data"' }) + btn("Open settings folder", "openFolder", { cls: "sm ghost", icon: I.folder(14), attrs: 'data-which="config"' }) });
   h += sec("Clean up",
-    row({ label: "Event log", desc: "The diagnostic record of notification events saved on this PC.", ctl: btn("Clear log", "clearLog"), s: "event log history activity" }) +
+    row({ label: "Alert history", desc: "Clear the alerts shown in this session.", ctl: btn("Clear alerts", "clearLog"), s: "event log history activity" }) +
     row({ label: "Drafts", desc: "Unsent messages Treogram saved for each chat.", ctl: btn("Clear drafts", "clearDrafts"), s: "drafts unsent" }));
   h += sec("Backup",
-    row({ label: "Export a backup", desc: "Saves your preferences, themes, bookmarks, shortcuts and custom media to a file you choose.", ctl: btn("Export…", "exportBackup", { icon: I.download(14) }), s: "backup save export file" }) +
-    row({ label: "Restore from a backup", desc: "Replaces your current settings with the ones in a backup file.", ctl: btn("Import…", "importBackup", { icon: I.upload(14) }), s: "backup restore import file" }));
+    row({ label: "Export a backup", desc: "Save preferences, themes, bookmarks and shortcuts as JSON. Media files and browser sessions stay on this PC.", ctl: btn("Export…", "exportBackup", { icon: I.download(14) }), s: "backup save export file" }) +
+    row({ label: "Restore from a backup", desc: "Restore settings from JSON. Accounts, sign-in data, startup and local media stay on this PC.", ctl: btn("Import…", "importBackup", { icon: I.upload(14) }), s: "backup restore import file" }));
   h += sec("Sign out",
     row({ label: "Sign out and clear Instagram data", desc: "Signs this account out of Instagram and deletes its cookies, cache and site storage from this PC. Your Treogram settings stay.", ctl: btn("Sign out and clear…", "clearWebData", { cls: "danger" }), s: "sign out log out logout cookies cache delete clear web data" }));
   return h;
@@ -1623,21 +1742,14 @@ function catPerformance() {
   let h = sec("Graphics & background work",
     row({ path: "gpu", label: "Hardware acceleration", desc: (gpuPending ? `<b>Restart Treogram to ${c.gpu ? "turn it on" : "turn it off"}.</b> ` : "") + "Uses your graphics card to draw pages and video. Turn it off if the window flickers or stays blank. Takes effect after a restart.",
       ctl: toggle("gpu", "Hardware acceleration") + btn("Restart", "restart", { cls: gpuPending ? "sm primary" : "sm ghost", icon: I.refresh(13) }), s: "gpu graphics card acceleration restart" }) +
-    row({ path: "watcher", label: "Background message watcher", desc: "A second, hidden Instagram tab stays on your inbox, so texts and calls reach you while you're watching Reels or browsing. It costs memory (one more page in the table below). Turn it off to save memory: alerts then only come while the visible page is on your messages.", ctl: toggle("watcher", "Background message watcher"), s: "watcher hidden tab memory alerts" }) +
+    row({ path: "watcher", label: "Background message watcher", desc: "A second, hidden Instagram tab stays on your inbox, so texts and calls reach you while you're watching Reels or browsing. It costs memory. Turn it off to save memory: alerts then only come while the visible page is on your messages.", ctl: toggle("watcher", "Background message watcher"), s: "watcher hidden tab memory alerts" }) +
     row({ path: "trim_when_hidden", label: "Trim memory when hidden", desc: "When Treogram is closed to the tray, ask the pages to give memory back to Windows.", ctl: toggle("trim_when_hidden", "Trim memory when hidden"), s: "memory tray ram" }));
-  const procs = (st.processes || []).slice().sort((a, b) => (b.mb || 0) - (a.mb || 0));
-  const max = Math.max(1, ...procs.map((p) => Number(p.mb) || 0));
-  const tile = (k, v, unit) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ""}</div></div>`;
-  const split = (v) => { const s = mb(v).split(" "); return [s[0], s[1]]; };
-  const [tv, tu] = split(st.total), [av, au] = split(st.app), [wv, wu] = split(st.webview);
+  const tile = (k,v) => `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`;
   h += sec("Right now",
-    `<div class="stats" data-s="memory stats usage ram cpu uptime processes">${tile("Total memory", tv, tu)}${tile("Treogram", av, au)}${tile("Web pages", wv, wu)}${tile("Running for", esc(duration(st.uptime)), "")}</div>` +
-    (procs.length ? `<table class="tbl" data-s="processes memory cpu pid"><thead><tr><th>Process</th><th class="r">PID</th><th class="r">Memory</th><th class="r">CPU</th></tr></thead><tbody>${procs.map((p) => `<tr>
-      <td><div>${esc(p.name)}</div><div class="bar" aria-hidden="true"><i style="width:${Math.round(((Number(p.mb) || 0) / max) * 100)}%"></i></div></td>
-      <td class="r" style="color:var(--sub)">${esc(p.pid)}</td><td class="r">${esc(mb(p.mb))}</td><td class="r">${esc((Number(p.cpu) || 0).toFixed(1))}%</td></tr>`).join("")}</tbody></table>`
-      : `<div class="empty" data-s="processes">No process details yet.</div>`),
-    { aside: `<span class="reset" style="cursor:default">${statsAt ? "Updated " + new Date(statsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}</span>` + btn("Refresh", "refreshStats", { cls: "sm ghost", icon: I.refresh(13) }),
-      note: "Refreshes every 5 seconds while this page is open. CPU usage is measured per logical processor." });
+    `<div class="stats" data-s="memory ram uptime">${tile("App memory",mb(st.app))}${tile("Running for",duration(st.uptime))}${tile("Graphics",st.gpu ? "GPU" : "CPU")}${tile("Watcher",c.watcher?"On":"Off")}</div>`, {
+      aside: btn("Refresh","refreshStats",{cls:"sm ghost", icon:I.refresh(13)}),
+      note: "App memory excludes WebView2 processes. Refreshes every five seconds while this page is open."
+    });
   return h;
 }
 setInterval(() => {
@@ -1645,43 +1757,13 @@ setInterval(() => {
 }, 5000);
 
 // ═════════════════════════════ Updates ═════════════════════════════
-function progressPct(p) { return clamp(Math.round((Number(p) || 0) * 100), 0, 100); }
-function updateCard() {
-  const u = S.update || { state: "idle" };
-  const ver = esc(u.version || "");
-  const last = u.lastCheck ? `Last checked ${esc(ago(u.lastCheck))}.` : "Not checked yet.";
-  const check = btn("Check now", "checkUpdate", { icon: I.refresh(14) });
-  const again = btn("Try again", "checkUpdate", { icon: I.refresh(14) });
-  let ic = I.refresh(20), cls = "", t = "", s = "", acts = "", extra = "";
-  switch (u.state) {
-    case "checking": ic = I.spinner(20); cls = "accent"; t = "Checking for updates…"; s = "Asking GitHub for the latest release."; break;
-    case "upToDate": ic = I.ok(20); cls = "ok"; t = "Treogram is up to date"; s = `You have version ${esc(S.version)}. ${last}`; acts = check; break;
-    case "available": ic = I.download(20); cls = "accent"; t = `Version ${ver} is available`; s = `${u.published ? "Released " + esc(dateStr(u.published)) + ". " : ""}You have ${esc(S.version)}.`;
-      acts = btn("Install", "installUpdate", { cls: "primary", icon: I.download(14) }) + btn("Skip this version", "skipVersion", { cls: "ghost" }); break;
-    case "downloading": { const p = progressPct(u.progress); ic = I.download(20); cls = "accent"; t = `Downloading version ${ver}…`; s = `<span class="num">${p}%</span> · Checked against Treogram's signature before installing.`;
-      extra = `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="Download progress"><i style="width:${p}%"></i></div>`; break; }
-    case "ready": ic = I.ok(20); cls = "ok"; t = `Version ${ver} is ready`; s = "Restart Treogram to finish updating. It takes a few seconds."; acts = btn("Restart to update", "installUpdate", { cls: "primary", icon: I.refresh(14) }); break;
-    case "error": ic = I.err(20); cls = "danger"; t = "Couldn't update"; s = esc(u.error || "Something went wrong while talking to GitHub.") + " " + last; acts = again; break;
-    case "offline": ic = I.warn(20); cls = "warn"; t = "You're offline"; s = "Treogram will check again once you're connected."; acts = again; break;
-    case "rateLimited": ic = I.warn(20); cls = "warn"; t = "GitHub asked us to wait"; s = esc(u.error || "Too many update checks from this network right now."); acts = again; break;
-    case "disabled": ic = I.info(20); t = "This copy can't update itself"; s = esc(u.error || "For example a development build, or one installed by your organisation."); break;
-    default: t = "Updates"; s = last; acts = check;
-  }
-  return `<div class="upd" data-s="update check version install ${esc(u.state)}"><span class="big ${cls}">${ic}</span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div>${extra}</div><div class="btns">${acts}</div></div>`;
-}
 function catUpdates() {
-  const c = cfg(), u = S.update || {};
-  let h = sec(`Version ${S.version || ""}`, updateCard(), { aside: c.update_channel === "beta" ? '<span class="badge warn">Beta channel</span>' : '<span class="badge">Stable channel</span>' });
-  h += sec("Preferences",
-    row({ path: "auto_update", label: "Automatic updates", desc: "Check GitHub for new versions in the background and download them.", ctl: toggle("auto_update", "Automatic updates"), s: "auto background" }) +
-    row({ path: "install_on_quit", label: "Install when quitting", desc: "A downloaded update installs when you quit Treogram, instead of asking.", ctl: toggle("install_on_quit", "Install when quitting"), s: "quit exit" }) +
-    row({ path: "update_channel", label: "Channel", desc: c.update_channel === "beta" ? "Beta gets new features first. Expect the odd rough edge." : "Stable gets well-tested releases.", ctl: seg("update_channel", [["stable", "Stable"], ["beta", "Beta"]], "Update channel"), s: "beta stable channel prerelease" }) +
-    (c.skipped_version ? row({ label: `Skipped version ${c.skipped_version}`, desc: "Treogram won't offer this version again.", ctl: btn("Offer it again", "unskip", { cls: "sm" }), s: "skipped skip version" }) : "") +
-    (u.canRollback && u.previous ? row({ label: "Go back to the previous version", desc: `Something wrong with this one? Go back to version ${esc(u.previous)}. Treogram restarts.`, ctl: btn(`Roll back to ${u.previous}…`, "rollback", { cls: "sm" }), s: "rollback downgrade previous" }) : ""));
-  const notesTitle = u.notes ? `What's new in ${u.version || S.version}` : "Release notes";
-  h += sec(notesTitle, u.notes ? `<div class="notes md" data-s="release notes changelog what's new">${mdHtml(u.notes)}</div>` : `<div class="empty" data-s="release notes changelog">Release notes appear here when Treogram finds an update.</div>`,
-    { aside: btn("View all releases", "openReleases", { cls: "sm ghost", icon: I.external(13) }) });
-  return h;
+  return sec("Updates", row({
+    label: "Treogram " + esc(S.version),
+    desc: "Download the latest setup from GitHub. Quit Treogram from the tray, then run setup to keep your preferences and accounts.",
+    ctl: btn("View releases","openReleases",{cls:"primary",icon:I.external(13)}),
+    s: "check version update releases"
+  }));
 }
 // The markdown GitHub release notes use, reduced to headings, lists, emphasis, code and links (as text).
 function mdInline(t) {
@@ -1757,10 +1839,10 @@ function catAbout(inSearch) {
   const p = S.platform || {}, c = cfg(), u = S.update || {};
   const accountName = (S.activeProfile && S.activeProfile !== "default" ? ((S.profiles || []).find((x) => x.id === S.activeProfile) || {}).name : "") || "Main account";
   let h = `<div class="group" style="margin-bottom:26px"><div class="about"><span class="logo">${I.logo(36)}</span><div style="flex:1;min-width:0">
-    <h2>Treogram</h2><p>Instagram messages as a Windows app.</p><p class="num" style="margin-top:4px">Version ${esc(S.version || "")} · ${c.update_channel === "beta" ? "Beta" : "Stable"} channel</p></div>
+    <h2>Treogram</h2><p>Instagram messages as a Windows app.</p><p class="num" style="margin-top:4px">Version ${esc(S.version || "")}</p></div>
     <div class="btns">${btn("Source on GitHub", "openRepo", { icon: I.external(13) })}${btn("Check for updates", "goCat", { cls: "ghost", attrs: 'data-cat="updates"' })}</div></div></div>`;
   h += sec("This PC", `<div class="kv">
-    <div>Version</div><div>${esc(S.version || "")}</div><div>Update channel</div><div>${c.update_channel === "beta" ? "Beta" : "Stable"}</div>
+    <div>Version</div><div>${esc(S.version || "")}</div>
     <div>WebView2</div><div>${esc(p.webview2 || "Unknown")}</div><div>Windows</div><div>${esc(p.windows || "Unknown")}</div>
     <div>Architecture</div><div>${esc(p.arch || "Unknown")}</div><div>Account</div><div>${esc(accountName)}</div>
     <div>Source</div><div><button class="link" data-act="openRepo">${esc((S.repo || "https://github.com/treojan/Treogram").replace(/^https?:\/\//, ""))}</button></div></div>`);
@@ -1770,7 +1852,7 @@ function catAbout(inSearch) {
   h += sec("Credits", `<div class="blk md" style="font-size:13px">
     <p><b>Treogram contributors</b>, who build and maintain it.</p>
     <p>The <b>Bell</b> sound is “Pleasing Bell Sound Effect” by Spring Spring, released under CC0.</p>
-    <p>Built with Rust, <b>tao</b> and <b>wry</b>, on Microsoft Edge WebView2.</p></div>`,
+    <p>Built with <b>Blood</b> and Microsoft Edge WebView2.</p></div>`,
     { note: "Treogram is not affiliated with Instagram or Meta." });
   return h;
 }
@@ -1864,12 +1946,24 @@ async function readText(file, maxBytes) {
   if (file.size > maxBytes) throw new Error("too big");
   return await file.text();
 }
+function downloadJson(name, object) {
+  if (!object) return toast("No data to export.", "error");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(object,null,2)], {type:"application/json"}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+function exportTheme(id) {
+  const theme = (cfg().custom_themes || []).find(item => item.id === id);
+  downloadJson("Treogram.treotheme", theme);
+}
 async function importThemeFile(file) {
   try {
-    const text = await readText(file, 256 * 1024);
-    JSON.parse(text);
-    act("importTheme", { json: text });
-    toast(`Importing “${file.name}”…`);
+    const theme = JSON.parse(await readText(file, 256 * 1024));
+    if (!theme.colors || typeof theme.name !== "string" || !["dark","light"].includes(theme.mode) ||
+        !theme.colors.bg || !theme.colors.text || !Object.values(theme.colors).every(c => /^#[0-9a-f]{6}$/i.test(c))) throw Error("invalid");
+    act("saveTheme", {theme:{id:newThemeId(),name:theme.name.slice(0,30),mode:theme.mode,colors:theme.colors}});
   } catch (e) {
     toast(e.message === "too big" ? "That file is too big to be a theme." : "That file isn't a Treogram theme.", "error");
   }
@@ -1957,7 +2051,7 @@ async function doAction(a, el, e) {
       return render({ force: true });
     }
     case "removeProfile":
-      if (await ask(`Remove ${d.name}?`, `This signs <b>${esc(d.name)}</b> out and deletes its Instagram data from this PC. Your Instagram account itself isn't affected.`, "Remove account", true)) {
+      if (await ask(`Remove ${d.name}?`, `This removes <b>${esc(d.name)}</b> from the account list. Its browser data stays on this PC. To erase that data, switch to the account and use Sign out and clear first.`, "Remove account", true)) {
         act("removeProfile", { id: d.id });
       }
       return;
@@ -1979,10 +2073,12 @@ async function doAction(a, el, e) {
     case "resetIcon": return act("resetIcon");
 
     // themes
+    case "bloodPreview": return act("previewSound", {sound:"blood-" + d.id});
+    case "bloodRelease": return send("bloodRelease");
     case "applyTheme": if (c.theme !== d.id) setVal("theme", d.id); return;
     case "editTheme": { const isCustom = d.id.startsWith("custom-"); return startEditing(d.id, !isCustom); }
     case "newTheme": return startEditing(c.theme || "instagram", true);
-    case "exportTheme": return act("exportTheme", { id: d.id });
+    case "exportTheme": return exportTheme(d.id);
     case "importTheme": return pickFile("fileTheme");
     case "leaveEditor": return leaveEditor();
     case "edMode": if (ui.editing && ui.editing.mode !== d.v) { ui.editing.mode = d.v; ui.editing.dirty = true; render({ force: true }); } return;
@@ -1993,7 +2089,7 @@ async function doAction(a, el, e) {
     }
     case "exportEdited": {
       if (ui.editing.dirty) saveEditedTheme();
-      act("exportTheme", { id: ui.editing.id });
+      exportTheme(ui.editing.id);
       return render({ force: true });
     }
     case "deleteTheme": {
@@ -2005,7 +2101,7 @@ async function doAction(a, el, e) {
     }
 
     // sounds
-    case "previewSound": return act("previewSound", { sound: getPath(d.path) });
+    case "previewSound": return act("previewSound", { sound: getPath(d.path), slot:d.path });
     case "playCustom": return act("previewSound", { sound: d.id });
     case "importSound": return pickFile("fileSound");
     case "deleteSound": {
@@ -2082,14 +2178,14 @@ async function doAction(a, el, e) {
     // privacy & data
     case "openFolder": return act("openFolder", { which: d.which });
     case "clearLog":
-      if (await ask("Clear the event log?", "The local diagnostic record of notification events will be deleted.", "Clear log")) act("clearLog");
+      if (await ask("Clear alert history?", "Remove the alerts from this session.", "Clear alerts")) act("clearLog");
       return;
     case "clearDrafts":
       if (await ask("Delete drafts for this account?", "Unsent messages Treogram saved for this account will be deleted.", "Delete drafts", true)) act("clearDrafts");
       return;
-    case "exportBackup": return act("exportBackup");
+    case "exportBackup": return downloadJson("Treogram-settings.json", {treogram:2,settings:cfg()});
     case "importBackup":
-      if (await ask("Restore a backup?", "Select a Treogram backup to replace your current settings. Treogram restarts when the restore is complete.", "Choose backup", true)) act("chooseBackup");
+      if (await ask("Restore a backup?", "Select a Treogram backup to replace your current settings. Treogram restarts when the restore is complete.", "Choose backup", true)) pickFile("fileBackup");
       return;
     case "clearWebData":
       if (await confirmBox({ title: "Sign out and clear Instagram data?", danger: true, ok: "Sign out and clear", typed: "sign out",
@@ -2199,7 +2295,14 @@ document.addEventListener("change", (e) => {
   if (el.type === "file") {
     const f = el.files && el.files[0];
     if (!f) return;
-    if (el.id === "fileIcon") importIcon(f);
+    if (el.id === "fileBackup") {
+      readText(f, 4 * 1024 * 1024).then(raw => {
+        const backup = JSON.parse(raw);
+        if (backup.treogram !== 2 || backup.settings?.schema !== 2) throw Error("Invalid backup");
+        act("restoreBackup",{settings:backup.settings});
+      }).catch(() => toast("Choose a Treogram settings JSON file.", "error"));
+    }
+    else if (el.id === "fileIcon") importIcon(f);
     else if (el.id === "fileChatBg") importChatBg(f);
     else if (el.id === "fileTheme") importThemeFile(f);
     else if (el.id === "fileSound") importSoundFile(f);
@@ -2315,6 +2418,7 @@ document.addEventListener("dragend", () => { drag = null; for (const x of $$(".l
 
 // ═════════════════════════════ hub API ═════════════════════════════
 function adopt(s) {
+  window.TREO_BLOOD?.sync();
   S = s || {};
   S.cfg = S.cfg || {};
   S.update = S.update || { state: "idle" };

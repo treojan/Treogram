@@ -1,0 +1,75 @@
+namespace treogram
+
+pub fn quiet(enabled: bool, start: u32, end: u32, minute: u32) -> bool {
+    if !enabled || start == end { return false }
+    if start < end { minute >= start && minute < end }
+    else { minute >= start || minute < end }
+}
+
+// Same decision for typing bubbles, messages, incoming and missed calls.
+// Names and keywords are matched against the active profile by the host.
+@repr(C) @derive(Copy)
+pub struct Alert {
+    mode: u32
+    messages: bool
+    calls: bool
+    missed: bool
+    typing: bool
+    priority: bool
+    muted_chat: bool
+    muted_word: bool
+    quiet_now: bool
+    allow_priority: bool
+    allow_calls: bool
+    window_active: bool
+    chat_open: bool
+}
+
+// 1 = sound and popup, 2 = sound only, 3..9 = silent with a reason.
+// Zero is reserved for an unavailable engine and is always silent.
+pub fn delivery(a: Alert, kind: [u8]) -> u32 {
+    let call = std.bytes.eq(kind, "call")
+    let missed = std.bytes.eq(kind, "missed")
+    let typing = std.bytes.eq(kind, "typing")
+    if a.muted_chat { return 3 }
+    if a.muted_word && !call && !missed && !typing { return 4 }
+    let enabled = if call { a.calls } else if missed { a.missed }
+        else { a.messages && (!typing || a.typing) }
+    if !enabled { return 5 }
+    if a.mode == 2 { return 6 }
+    if a.mode == 1 && !a.priority { return 7 }
+    if a.quiet_now && !(a.priority && a.allow_priority || call && a.allow_calls) { return 8 }
+    if !call && !missed && a.chat_open { return 9 }
+    if a.window_active && !call && !typing { return 2 }
+    1
+}
+
+test "quiet hours include start and exclude end across midnight" {
+    assert quiet(true, 1320, 480, 1320)
+    assert quiet(true, 1320, 480, 0)
+    assert !quiet(true, 1320, 480, 480)
+    assert !quiet(true, 600, 600, 600)
+    assert !quiet(false, 300, 600, 400)
+}
+
+test "delivery respects mute, hearts, quiet hours and the active conversation" {
+    let a = Alert {
+        mode: 0, messages: true, calls: true, missed: true, typing: true,
+        priority: false, muted_chat: false, muted_word: false, quiet_now: false,
+        allow_priority: true, allow_calls: true, window_active: true, chat_open: true,
+    }
+    assert delivery(a, "message") == 9
+    assert delivery(a, "typing") == 9
+    assert delivery(a, "missed") == 2
+    assert delivery(a, "call") == 1
+    a.chat_open = false
+    a.quiet_now = true
+    assert delivery(a, "call") == 1
+    assert delivery(a, "message") == 8
+    a.priority = true
+    assert delivery(a, "message") == 2
+    a.mode = 2
+    assert delivery(a, "call") == 6
+    a.muted_chat = true
+    assert delivery(a, "call") == 3
+}

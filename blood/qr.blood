@@ -1,0 +1,130 @@
+namespace treogram
+
+// A thread URL is at most 164 ASCII bytes. QR version 8-L fits every one
+// using byte mode, two equal blocks and no trailing remainder bits.
+priv fn qr_product(x: u8, y: u8) -> u8 {
+    let v = x.to_u32()
+    let n = y
+    let result: u32 = 0
+    while n != 0 {
+        if n & 1 != 0 { result ^= v }
+        n >>= 1
+        v <<= 1
+        if v >= 256 { v ^= 285 }
+    }
+    result.to_u8()
+}
+
+priv fn qr_parity(data: [u8]) -> Vec<u8> {
+    let poly = Vec.filled<u8>(24, 0)
+    poly[23] = 1
+    let root: u8 = 1
+    for _ in 0..24u64 {
+        for j in 0..24u64 {
+            poly[j] = qr_product(poly[j], root)
+            if j < 23 { poly[j] ^= poly[j+1] }
+        }
+        root = qr_product(root, 2)
+    }
+    let parity = Vec.filled<u8>(24, 0)
+    for b in data {
+        let factor = b ^ parity[0]
+        for j in 0..24u64 {
+            let next = if j == 23 { 0u8 } else { parity[j+1] }
+            parity[j] = next ^ qr_product(factor, poly[j])
+        }
+    }
+    parity
+}
+
+priv fn qr_words(url: [u8]) -> Vec<u8> {
+    let bytes: Vec<u8> = [64 | (url.len() >> 4).to_u8()]
+    let prior = (url.len() & 15).to_u8()
+    for b in url {
+        bytes.push((prior << 4) | (b >> 4))
+        prior = b & 15
+    }
+    bytes.push(prior << 4)
+    let pad: u8 = 236
+    while bytes.len() < 194 { bytes.push(pad); pad ^= 253 }
+    let a = qr_parity(bytes[0..97])
+    let b = qr_parity(bytes[97..194])
+    let words: Vec<u8> = []
+    for i in 0..97u64 { words.push(bytes[i]); words.push(bytes[i+97]) }
+    for i in 0..24u64 { words.push(a[i]); words.push(b[i]) }
+    words
+}
+
+priv fn qr_rows(url: [u8]) -> Vec<u64> {
+    if url.len() > 192 { return [] }
+    let cells = Vec.filled<u8>(49*49, 2)
+    for i in 0..49u64 {
+        cells[i*49+6] = (1-i%2).to_u8()
+        cells[6*49+i] = (1-i%2).to_u8()
+    }
+    for cx in [6u64,24,42] {
+        for cy in [6u64,24,42] {
+            let finder = (cx == 6 && cy != 24) || (cx == 42 && cy == 6)
+            let r: u64 = if finder { 4 } else { 2 }
+            let x = if finder { if cx == 6 { 3u64 } else { 45u64 } } else { cx }
+            let y = if finder { if cy == 6 { 3u64 } else { 45u64 } } else { cy }
+            for i in 0..49u64 {
+                let dx = std.num.max(i, x) - std.num.min(i, x)
+                if dx > r { continue }
+                for j in 0..49u64 {
+                    let d = std.num.max(dx, std.num.max(j, y)-std.num.min(j, y))
+                    if d > r { continue }
+                    cells[j*49+i] = if finder { if d == 2 || d == 4 { 0 } else { 1 } }
+                        else { if d == 1 { 0 } else { 1 } }
+                }
+            }
+        }
+    }
+    for i in 0..18u64 {
+        let bit = ((0x85bcu64 >> i) & 1).to_u8()
+        let x = 38+i%3
+        let y = i/3
+        cells[y*49+x] = bit
+        cells[x*49+y] = bit
+    }
+    // Format information for correction level L and mask 0.
+    for i in 0..15u64 {
+        let bit = ((0x77c4u64 >> i) & 1).to_u8()
+        let y = if i < 6 { i } else if i < 8 { i+1 } else { 34+i }
+        let x = if i < 8 { 48-i } else if i == 8 { 7 } else { 14-i }
+        cells[y*49+8] = bit
+        cells[8*49+x] = bit
+    }
+    cells[41*49+8] = 1
+    let words = qr_words(url)
+    let bit: u64 = 0
+    for pair in 0..24u64 {
+        let right = if pair < 21 { 48-pair*2 } else { 47-pair*2 }
+        for row in 0..49u64 {
+            let y = if pair%2 == 0 { 48-row } else { row }
+            for offset in 0..2u64 {
+                let x = right-offset
+                if cells[y*49+x] != 2 { continue }
+                let value = (words[bit/8] >> (7-bit%8).to_u8()) & 1
+                cells[y*49+x] = value ^ (1-(x+y)%2).to_u8()
+                bit += 1
+            }
+        }
+    }
+    let rows: Vec<u64> = []
+    for y in 0..49u64 {
+        let row: u64 = 0
+        for x in 0..49u64 { row = row*2 + cells[y*49+x].to_u64() }
+        rows.push(row)
+    }
+    rows
+}
+
+test "QR modules match an independent encoder using byte mode and mask 0" {
+    let rows = qr_rows("https://www.instagram.com/direct/t/123/")
+    assert rows[0] == 558648132071807 && rows[1] == 286266853828417
+    assert rows[4] == 409975830927453 && rows[13] == 458404732899385
+    assert rows[19] == 197367045978488 && rows[33] == 71509557676356
+    assert rows[37] == 476986686015959 && rows[42] == 560182742902106
+    assert rows[48] == 560586007895359
+}

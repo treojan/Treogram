@@ -1,0 +1,134 @@
+namespace treogram
+
+// GTK3 / WebKitGTK 4.1 preview. GTK owns its children until the window closes.
+pub extern service Gtk {
+    fn init(argc: u64, argv: u64) -> i32 = "gtk_init_check"
+    fn window(kind: i32) -> u64 = "gtk_window_new"
+    fn title(win: u64, text: std.ffi.CStr) = "gtk_window_set_title"
+    fn size(win: u64, w: i32, h: i32) = "gtk_window_set_default_size"
+    fn show(win: u64) = "gtk_widget_show_all"
+    fn connect(widget: u64, signal: std.ffi.CStr, cb: u64, data: u64, destroy: u64, flags: i32) -> u64 = "g_signal_connect_data"
+    fn add(parent: u64, child: u64) = "gtk_container_add"
+    fn box_new(orientation: i32, space: i32) -> u64 = "gtk_box_new"
+    fn pack(parent: u64, child: u64, expand: i32, fill: i32, padding: u32) = "gtk_box_pack_start"
+    fn button(label: std.ffi.CStr) -> u64 = "gtk_button_new_with_label"
+    fn label(button: u64) -> u64 = "gtk_button_get_label"
+    fn web() -> u64 = "webkit_web_view_new"
+    fn go(view: u64, uri: std.ffi.CStr) = "webkit_web_view_load_uri"
+    fn back(view: u64) = "webkit_web_view_go_back"
+    fn reload(view: u64) = "webkit_web_view_reload"
+    fn evaluate(view: u64, js: std.ffi.CStr, len: i64, world: u64, uri: u64, cancel: u64, cb: u64, data: u64) = "webkit_web_view_evaluate_javascript"
+    fn manager(view: u64) -> u64 = "webkit_web_view_get_user_content_manager"
+    fn new_script(@ptr source: [u8], frames: i32, time: i32, allow: u64, deny: u64) -> u64 = "webkit_user_script_new"
+    fn add_script(manager: u64, js: u64) = "webkit_user_content_manager_add_script"
+    fn unref(js: u64) = "webkit_user_script_unref"
+    fn action(decision: u64) -> u64 = "webkit_navigation_policy_decision_get_navigation_action"
+    fn request(action: u64) -> u64 = "webkit_navigation_action_get_request"
+    fn uri(request: u64) -> u64 = "webkit_uri_request_get_uri"
+    fn ignore(decision: u64) = "webkit_policy_decision_ignore"
+    fn external(uri: u64, ctx: u64, error: u64) -> i32 = "g_app_info_launch_default_for_uri"
+    fn run() = "gtk_main"
+    fn quit() = "gtk_main_quit"
+    @c_symbol("treo_linux_close") fn close_cb() -> std.ffi.CFn<u64>
+    @c_symbol("treo_linux_click") fn click_cb() -> std.ffi.CFn<u64>
+    @c_symbol("treo_linux_policy") fn policy_cb() -> std.ffi.CFn<u64>
+}
+
+priv fn gtk_string(ptr: u64) -> str needs { std.Unsafe } {
+    if ptr == 0 { return "" }
+    let source = std.ffi.Ptr.from_raw<u8>(ptr)
+    let bytes: Vec<u8> = []
+    for i in 0..65536u64 {
+        let c = source.read_at(i)
+        if c == 0 { return std.text.from_utf8_slice(bytes) ?? "" }
+        bytes.push(c)
+    }
+    ""
+}
+
+@target(os = "linux") @c_fn("treo_linux_close")
+priv fn linux_close(_window: u64, _data: u64) needs { Gtk } { Gtk.quit() }
+
+@target(os = "linux") @c_fn("treo_linux_click")
+priv fn linux_click(btn: u64, view: u64) {
+    provide { Gtk, std.Unsafe } {
+        match gtk_string(Gtk.label(btn)) {
+            "Back" => Gtk.back(view)
+            "Refresh" => Gtk.reload(view)
+            "Home" => Gtk.go(view, c"https://www.instagram.com/")
+            "Messages" => Gtk.go(view, c"https://www.instagram.com/direct/inbox/")
+            "Reels" => Gtk.go(view, c"https://www.instagram.com/reels/")
+            "Explore" => Gtk.go(view, c"https://www.instagram.com/explore/")
+            "Tune feed" => Gtk.evaluate(view, c"window.__treoFeed?.open()", -1, 0, 0, 0, 0, 0)
+            _ => {}
+        }
+    }
+}
+
+@target(os = "linux") @c_fn("treo_linux_policy")
+priv fn linux_policy(_view: u64, decision: u64, kind: i32, _data: u64) -> i32 {
+    provide { Gtk, std.Unsafe } {
+        if kind != 0 && kind != 1 { return 0 }
+        let uri = Gtk.uri(Gtk.request(Gtk.action(decision)))
+        let url = gtk_string(uri)
+        if kind == 0 && (site(url) != 0 || url == "about:blank") { return 0 }
+        if url.starts_with("https://") || url.starts_with("http://") { let _ = Gtk.external(uri, 0, 0) }
+        Gtk.ignore(decision)
+        1
+    }
+}
+
+priv const LINUX_BRIDGE: str = """
+    window.ipc={postMessage(raw){
+        const m=JSON.parse(raw), paths={home:'/',inbox:'/direct/inbox/',explore:'/explore/',reels:'/reels/'};
+        const id=m.type==='palette'?m.pick?.value:m.type==='action'?m.id:null;
+        if(Object.hasOwn(paths,id)) window.__treoGo(paths[id]);
+        if(id==='feed') window.__treoFeed?.open();
+        if(id==='palette') window.__treoPalette?.open([...Object.keys(paths),'feed'].map(value=>({kind:'action',value,title:value})));
+        if(m.type==='palette'&&m.pick.kind==='search') window.__treoGo('/explore/search/keyword/?q='+encodeURIComponent(m.pick.value));
+    }};
+    """
+
+pub fn linux_main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.os.Libc, Gtk } {
+    let args = std.os.args()
+    let path = std.os.self_path() ?? return 1
+    if args.len() == 2 && args[0] == "--bundle" {
+        if bundle(path, args[1], false) { return 0 }
+        return 1
+    }
+    let installer = false
+    let files = assets(path, mut installer)
+    if files.len() != FILES.len() || installer { return 1 }
+    if args.contains("--treogram-self-test") { report("treogram-self-test ok $VERSION"); return 0 }
+    if Gtk.init(0, 0) == 0 { return 1 }
+    let win = Gtk.window(0)
+    Gtk.title(win, c"Treogram")
+    Gtk.size(win, 1160, 800)
+    let _ = Gtk.connect(win, c"destroy", Gtk.close_cb().raw(), 0, 0, 0)
+    let layout = Gtk.box_new(1, 6)
+    let bar = Gtk.box_new(0, 6)
+    let view = Gtk.web()
+    for label in [c"Back", c"Refresh", c"Home", c"Reels", c"Explore", c"Messages", c"Tune feed"] {
+        let btn = Gtk.button(label)
+        let _ = Gtk.connect(btn, c"clicked", Gtk.click_cb().raw(), view, 0, 0)
+        Gtk.pack(bar, btn, 0, 0, 0)
+    }
+    Gtk.add(win, layout)
+    Gtk.pack(layout, bar, 0, 0, 0)
+    Gtk.pack(layout, view, 1, 1, 0)
+    let cfg = std.json.decode<Map<str, std.json.Value>>(files.get("defaults.json") ?? return 1) ?? return 1
+    cfg.insert("hide_ig_nav", .Bool { value: false })
+    let a = App { files: move files, cfg: move cfg, config_path: "", data: "", smoke: false, queue: 0,
+        start: 0, views: [], session: empty_session(), inbox: Inbox { recent: [] } }
+    rebuild_look(mut a)
+    let source = script(a, MAIN).replace(BRIDGE, LINUX_BRIDGE)
+    source.push("\0")
+    let js = Gtk.new_script(source, 1, 0, 0, 0)
+    Gtk.add_script(Gtk.manager(view), js)
+    Gtk.unref(js)
+    let _ = Gtk.connect(view, c"decide-policy", Gtk.policy_cb().raw(), 0, 0, 0)
+    Gtk.go(view, c"https://www.instagram.com/direct/inbox/")
+    Gtk.show(win)
+    Gtk.run()
+    0
+}

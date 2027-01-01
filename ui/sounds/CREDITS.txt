@@ -5,6 +5,11 @@ pleasing-bell.wav
   "Pleasing Bell Sound Effect" by Spring Spring
   https://opengameart.org/content/pleasing-bell-sound-effect
   License: CC0 (public domain dedication). Credit is not required; given here as thanks.
-  Treogram plays it at a reduced volume.
 
-All other Treogram sounds are synthesized by the app itself (src/sound.rs).
+The other built-in alerts use Windows system sounds.
+
+Blood edition
+-------------
+blood-drop.wav, blood-pulse.wav and blood-echo.wav
+Original interface sound effects generated with OpenAI Sound for Treogram.
+Edited for notification timing and level. Mono PCM at 24 kHz.

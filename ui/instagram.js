@@ -42,6 +42,7 @@
   function cleanPalette(p) {
     if (!p || typeof p !== "object") return null;
     const src = Object.assign({}, p, p.colors && typeof p.colors === "object" ? p.colors : {});
+    if (src.id === "blood" && !window.TREO_BLOOD?.active()) return null;
     if (src.id === "instagram" || !HEX_RE.test(String(src.bg || ""))) return null;
     const mode = src.mode === "light" ? "light" : "dark";
     const base = THEMES.find((x) => x.mode === mode) || {};
@@ -50,6 +51,7 @@
       const v = String(src[k] || "");
       out[k] = HEX_RE.test(v) ? v : (base[k] || (mode === "dark" ? "#888888" : "#777777"));
     }
+    if (HEX_RE.test(src.link || "")) out.link = src.link;
     if (typeof src.ring === "string" && !/[;{}<>]/.test(src.ring)) out.ring = src.ring;
     return out;
   }
@@ -81,9 +83,9 @@
       "--ig-colors-button-secondary-text": R("text"), "--ig-colors-button-secondary-link-text": R("text"),
       "--ig-secondary-button-hover": R("press"),
       "--ig-link": R(dark ? "text" : "accent"),
-      "--ig-colors-link-text": R(dark ? "accent2" : "accent"),
-      "--ig-colors-button-primary-link-text": R(dark ? "accent2" : "accent"),
-      "--ig-colors-button-borderless-text": R(dark ? "accent2" : "accent"),
+      "--ig-colors-link-text": R(t.link ? "link" : dark ? "accent2" : "accent"),
+      "--ig-colors-button-primary-link-text": R(t.link ? "link" : dark ? "accent2" : "accent"),
+      "--ig-colors-button-borderless-text": R(t.link ? "link" : dark ? "accent2" : "accent"),
       "--ig-temporary-highlight": R("accent"),
       "--ig-incoming-message-bubble": R("bubble"), "--ig-outgoing-message-bubble": R("accent"),
     };
@@ -94,8 +96,8 @@
       "--divider": t.sep, "--media-outer-border": t.sep,
       "--primary-text": t.text, "--primary-icon": t.text, "--secondary-text": t.sub, "--secondary-icon": t.sub,
       "--placeholder-text": t.dim, "--placeholder-icon": t.dim,
-      "--accent": t.accent, "--primary-button-background": t.accent, "--focus-ring-blue": t.accent,
-      "--switch-active": t.accent, "--toggle-active-background": t.accent, "--blue-link": t.accent,
+      "--accent": t.accent, "--primary-button-background": t.accent, "--focus-ring-blue": t.link || t.accent,
+      "--switch-active": t.accent, "--toggle-active-background": t.accent, "--blue-link": t.link || t.accent,
       "--secondary-button-background": t.btn, "--secondary-button-text": t.text,
       "--chat-incoming-message-bubble-background-color": t.bubble,
       "--chat-outgoing-message-bubble-background-color": t.accent,
@@ -182,7 +184,8 @@
   // Start-up theme: stored look → injected look → stored theme (palette JSON, or an id from
   // Treogram 0.1) → the old injected id.
   (() => {
-    const look = readJson(LOOK_KEY) || (window.__TREO_LOOK && typeof window.__TREO_LOOK === "object" ? window.__TREO_LOOK : null);
+    const cached = readJson(LOOK_KEY);
+    const look = cached?.themeId === "blood" && !window.TREO_BLOOD?.active() ? window.__TREO_LOOK : cached || window.__TREO_LOOK;
     if (look && "theme" in look) return setTheme(look.theme || null, true);
     let saved = null;
     try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
@@ -1177,9 +1180,10 @@
     navigator.locks.request("treogram-keepalive", () => new Promise(() => {})).catch(() => {});
   }
 
-  let queued = false;
+  let queued = 0;
   function tick() {
-    queued = false;
+    clearTimeout(queued);
+    queued = 0;
     try { scanCall(); } catch (_) {}
     // Both tabs watch the chat list: the hidden one always, the visible one on Messages pages.
     try { scanInbox(); } catch (_) {}
@@ -1188,7 +1192,7 @@
     try { keepTheme(); } catch (_) {}
     try { report(); } catch (_) {}
   }
-  const schedule = () => { if (!queued) { queued = true; setTimeout(tick, 450); } };
+  const schedule = () => { if (!queued) queued = setTimeout(tick, 450); };
 
   function start() {
     const style = document.createElement("style");

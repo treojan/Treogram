@@ -56,3 +56,24 @@ var TREO_THEMES = [
     text: "#13291f", sub: "#557365", dim: "#86a395", accent: "#0f7a55", accent2: "#0b6646", bubble: "#dff0e7",
     ring: "linear-gradient(45deg,#d9f99d,#6ee7b7 40%,#10b981 70%,#0f766e)" },
 ];
+
+// Local UTC window, shared by Settings, the sidebar, and both Instagram
+// pages. Keep the array identity so views left open overnight stay in sync.
+var TREO_BLOOD = (() => {
+  const start = Date.UTC(2027, 0, 1), end = Date.UTC(2027, 1, 1);
+  const theme = {
+    id: "blood", name: "Blood", mode: "dark",
+    bg: "#110a0e", surface: "#1c1016", hi: "#2d161f", btn: "#3b1c26", press: "#552333", sep: "#44212e",
+    text: "#fff4f3", sub: "#deb9bf", dim: "#c394a1", accent: "#d02b4e", accent2: "#bc1c42", bubble: "#361b26",
+    link: "#ff879d", ring: "linear-gradient(138deg,#ffb18e,#ff4867 38%,#ce123d 65%,#6b0e32)"
+  };
+  function active() { const now = Date.now(); return now >= start && now < end; }
+  function sync() {
+    const available = active(), index = TREO_THEMES.findIndex(t => t.id === theme.id);
+    if (available && index < 0) TREO_THEMES.splice(2, 0, theme);
+    if (!available && index >= 0) TREO_THEMES.splice(index, 1);
+    return available;
+  }
+  sync();
+  return {active, sync};
+})();

@@ -1,0 +1,89 @@
+namespace treogram
+
+pub fn valid_id(id: [u8]) -> bool {
+    if id.len() == 0 || id.len() > 40 { return false }
+    for c in id {
+        if !std.text.is_ascii_alnum(c) && c != '-' && c != '_' { return false }
+    }
+    true
+}
+
+pub fn valid_color(color: [u8]) -> bool {
+    if color.len() != 7 || color[0] != '#' { return false }
+    for i in 1..7u64 {
+        if !std.text.is_ascii_hexdigit(color[i]) { return false }
+    }
+    true
+}
+
+priv fn key_name(key: str) -> str {
+    match key {
+        "space" => "Space"
+        "esc" | "escape" => "Escape"
+        "arrowleft" | "arrowright" | "arrowup" | "arrowdown" | "enter" | "tab" |
+        "backspace" | "delete" | "home" | "end" | "pageup" | "pagedown" => {
+            let out = std.text.ascii_upper_str(key[0..1].clone())
+            out.push(key[1..key.len()])
+            out
+        }
+        _ => {
+            if key.len() == 1 { return std.text.ascii_upper_str(key) }
+            if key.starts_with("f") {
+                let n = std.num.parse_u32(key[1..key.len()]) ?? 0
+                if n >= 1 && n <= 24 { return "F$n" }
+            }
+            ""
+        }
+    }
+}
+
+// Use the modifier order understood by both the page and the Settings recorder.
+priv fn shortcut(input: str) -> str {
+    let ctrl = false
+    let alt = false
+    let shift = false
+    let key = ""
+    for part in input.split("+") {
+        let word = std.text.ascii_lower_str(part.trim())
+        match word {
+            "ctrl" | "control" => ctrl = true
+            "alt" => alt = true
+            "shift" => shift = true
+            "" => {}
+            _ => {
+                if !key.is_empty() { return "" }
+                key = key_name(word)
+                if key.is_empty() { return "" }
+            }
+        }
+    }
+    if input.ends_with("++") {
+        if !key.is_empty() { return "" }
+        key = "+"
+    }
+    if key.is_empty() || !(ctrl || alt || (key.starts_with("F") && key.len() > 1)) { return "" }
+    let out = ""
+    if ctrl { out.push("Ctrl+") }
+    if alt { out.push("Alt+") }
+    if shift { out.push("Shift+") }
+    out.push(key)
+    out
+}
+
+test "configuration ids and colors" {
+    assert valid_id("custom-a_42")
+    assert !valid_id("../profile")
+    assert valid_color("#AbC123")
+    assert !valid_color("#00FF0z")
+}
+
+test "shortcuts include function keys and literal plus" {
+    assert shortcut("Shift+Control+k") == "Ctrl+Shift+K"
+    assert shortcut("Ctrl++") == "Ctrl++"
+    assert shortcut("alt+esc") == "Alt+Escape"
+    assert shortcut("F24") == "F24"
+    assert shortcut("F25") == ""
+    assert shortcut("Ctrl+X++") == ""
+    assert shortcut("Ctrl+Shift") == ""
+    assert shortcut("Shift+A") == ""
+}

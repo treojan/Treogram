@@ -1,0 +1,250 @@
+namespace treogram
+
+priv fn page_message(mut a: App, role: u64, v: std.json.Value) needs { Win, Com, std.Unsafe, std.sys.Clock } {
+    let op = text(v, "type")
+    let main = role == MAIN
+    if !main && !enabled(a, "watcher") { return }
+    match op {
+        "page" => {
+            let logged = flag(v, "loggedIn")
+            if !main { a.watcher_logged = logged; a.render = true; return }
+            let path = text(v, "path")
+            if path.len() > 4096 { return }
+            a.path = path.clone()
+            a.chat = text(v, "chat")
+            a.profile = text(v, "profile")
+            let thread = thread_length(path, false) > 0
+            a.page = "{path:${quoted(path)},isThread:$thread,chat:${quoted(a.chat)},title:${json(v, "title")},profile:${quoted(a.profile)},theme:${json(v, "theme")}}"
+            if logged && valid_path(path) && path != setting(a, "last_page") && setting(a, "start_page") == "last" {
+                set_string(mut a, "last_page", path)
+            }
+            if logged && path.starts_with("/direct/inbox") && !a.pending_chat.is_empty() {
+                eval_js(a, MAIN, a.pending_chat)
+                a.pending_chat = ""
+            }
+            if !logged && a.logged {
+                a.inbox.recent.clear()
+                a.activity.clear()
+                a.chats = "[]"
+                a.notes = "[]"
+                a.pin_unread.clear()
+                a.cards.clear()
+                stop_call(mut a)
+                eval_js(a, POPUP, "pop.clear()")
+            }
+            if logged && !a.logged && !a.watcher_logged && !a.smoke {
+                eval_js(a, WATCH, "location.assign('/direct/inbox/')")
+            }
+            a.logged = logged
+            for pin in list(a, "pins") {
+                if text(pin, "path") == path { let _ = a.pin_unread.remove(text(pin, "id")) }
+            }
+            a.render = true
+        }
+        "notify" | "call" => {
+            let kind = if op == "call" { "call" } else {
+                match text(v, "kind") { "call" => "call", "missed" => "missed", _ => "message" }
+            }
+            alert(mut a, kind, text(v, "name"), text(v, "body"), flag(v, "generic"))
+        }
+        "typing" => {
+            let names = std.json.decode<Vec<str>>(json(v, "names")) ?? []
+            for i in 0..std.num.min(10, names.len()) { alert(mut a, "typing", names[i], "", false) }
+        }
+        "callEnded" => stop_call(mut a)
+        "avatar" => {
+            let url = text(v, "url")
+            if url.starts_with("data:image/jpeg;base64,") && url.len() < 60000 {
+                eval_js(a, SIDE, "treo.avatar(${quoted(normalized(text(v, "name")))},${quoted(url)})")
+            }
+        }
+        "inbox" | "notes" => {
+            let notes = op == "notes"
+            let payload = if notes { "items" } else { "rows" }
+            let items = v.get(payload) ?? return
+            if !items.is_array() || items.len() > 60 { return }
+            let now = elapsed(a)
+            if !accept_snapshot(mut a.session, now, role, notes) { return }
+            let data = items.encode()
+            if notes && data != a.notes { a.notes = data; a.render = true }
+            else if !notes && data != a.chats { a.chats = data; a.render = true }
+        }
+        "noteEdit" => eval_js(a, SIDE, "treo.noteEdit(${v.encode()})")
+        "enhancementsReady" if main => refresh_look(mut a)
+        "action" if main => command(mut a, text(v, "id"), true)
+        "palette" if main => palette_pick(mut a, v.get("pick") ?? return)
+        "bookmark" if main => change_list(mut a, "bookmark", v)
+        "openExternal" if main => external(text(v, "url"))
+        _ => {}
+    }
+}
+
+priv fn switch_profile(mut a: App, id: str) {
+    let ok = id == "default"
+    for p in list(a, "profiles") {
+        if text(p, "id") == id && valid_id(id) { ok = true }
+    }
+    if ok && id != a.profile_id {
+        set_string(mut a, "active_profile", id)
+        a.restart = true
+        a.exit = true
+    }
+}
+
+priv fn setting_action(mut a: App, v: std.json.Value) needs { Win, Com, std.Unsafe, std.sys.Clock, std.sys.Fs } {
+    let id = text(v, "action")
+    match id {
+        "resetSetting" => {
+            let key = text(v, "key")
+            let defaults = std.json.Value.parse(file(a, "defaults.json")) ?? return
+            configure(mut a, key, defaults.get(key) ?? return)
+        }
+        "restoreBackup" => {
+            let saved = std.json.decode<Map<str, std.json.Value>>(json(v, "settings")) ?? return
+            let template = std.json.decode<Map<str, std.json.Value>>(file(a, "defaults.json")) ?? return
+            let next = a.cfg.clone()
+            let local: Vec<str> = ["profiles","active_profile","blood_notice_dismissed","start_with_windows","schema","custom_sounds","app_icon"]
+            for key in template.keys_view() {
+                if local.contains(key) { continue }
+                let val = saved.get(key) ?? continue
+                let original = template.get(key) ?? continue
+                if val.kind() != original.kind() {
+                    eval_js(a, SETTINGS, "settings.toast('Incompatible settings file.','error')")
+                    return
+                }
+                next.insert(key.clone(), val)
+            }
+            a.cfg = move next
+            a.dirty = true
+            a.restart = true
+            a.exit = true
+        }
+        "resetAll" => {
+            let defaults = std.json.decode<Map<str, std.json.Value>>(file(a, "defaults.json")) ?? return
+            for key in ["profiles", "active_profile", "blood_notice_dismissed", "pins", "custom_themes", "custom_sounds", "bookmarks", "collections"] {
+                defaults.insert(key.clone(), a.cfg.get(key) ?? .Null)
+            }
+            if enabled(a, "start_with_windows") && !a.smoke { let _ = startup(false) }
+            a.cfg = move defaults
+            a.dirty = true
+            a.render = true
+            refresh_look(mut a)
+        }
+        "previewSound" => {
+            let key = text(v, "slot")
+            let id = if key.starts_with("sound_") { alert_sound(a, key) } else { text(v, "sound") }
+            play(a, id, false)
+        }
+        "test" => alert(mut a, text(v, "kind"), "Treogram", "Your notifications are working.", false)
+        "switchProfile" => switch_profile(mut a, text(v, "id"))
+        "addProfile" | "renameProfile" | "removeProfile" | "saveTheme" | "deleteTheme" => {
+            change_list(mut a, id, v)
+            refresh_look(mut a)
+        }
+        "importSound" | "deleteSound" | "importChatBg" | "importIcon" | "resetIcon" if !a.smoke => {
+            if media_action(mut a, id, v) { refresh_look(mut a) }
+            else { eval_js(a, SETTINGS, "settings.toast('Could not save this file. Check the format and free space.','error')") }
+        }
+        "clearLog" => { a.activity.clear(); a.render = true }
+        "clearWebData" if !a.smoke && !a.clearing => {
+            a.clearing = clear_profile(a)
+            if !a.clearing { eval_js(a, SETTINGS, "settings.toast('Update WebView2 or sign out on Instagram.','error')") }
+        }
+        "clearDrafts" => eval_js(a, MAIN, "window.__treoClearDrafts?.()")
+        "restart" => { a.restart = true; a.exit = true }
+        "openRepo" => external("https://github.com/treojan/Treogram")
+        "openReleases" | "checkUpdate" | "installUpdate" => external("https://github.com/treojan/Treogram/releases")
+        "metaHelp" => external("https://developers.facebook.com/documentation/instagram-platform/")
+        "ollamaHelp" => external("https://docs.ollama.com/quickstart")
+        "openFolder" => {
+            let dir = if text(v, "which") == "config" { std.path.parent(a.config_path) ?? return } else { a.data.clone() }
+            let _ = Win.open(0, 0, wide(dir), 0, 0, 1)
+        }
+        "refreshStats" => stats(a)
+        "feed" => command(mut a, id, false)
+        _ => eval_js(a, SETTINGS, "settings.toast('This feature is unavailable in this build.','info')")
+    }
+}
+
+priv fn local_message(mut a: App, role: u64, v: std.json.Value) needs { Win, Com, std.Unsafe, std.sys.Clock, std.sys.Fs } {
+    let op = text(v, "t")
+    if op == "ready" {
+        a.views[role].ready = true
+        if role == SIDE { a.render = true }
+        if role == SETTINGS {
+            push_settings(a)
+            if !a.settings_page.is_empty() { eval_js(a, SETTINGS, "settings.go(${quoted(a.settings_page)})") }
+        }
+        if role == POPUP {
+            eval_js(a, POPUP, "document.documentElement.classList.toggle('blood',${blood_active(a)})")
+            for js in a.card_queue { eval_js(a, POPUP, js) }
+            a.card_queue.clear()
+        }
+        return
+    }
+    if role == POPUP { popup_event(mut a, v); return }
+    // Only the packaged views can open this fixed release. The message
+    // carries no external URL, credentials or page-derived data.
+    if op == "bloodRelease" && a.blood_available && !a.smoke { external(BLOOD_RELEASE); return }
+    if role == SIDE && op == "bloodThemes" && a.blood_available { settings_window(mut a, "themes"); return }
+    if role == SIDE && op == "themeColor" {
+        let color = text(v, "value")
+        if valid_color(color) && a.theme_color != color { a.theme_color = color.clone(); apply_window(mut a) }
+        return
+    }
+    if op == "set" || op == "setting" {
+        configure(mut a, text(v, "key"), v.get("value") ?? return)
+        return
+    }
+    if role == SETTINGS {
+        match op {
+            "action" => setting_action(mut a, v)
+            "viewPost" => navigate(a, text(v, "path"))
+            "reviewFeed" => eval_js(a, MAIN, "window.__treoFeed?.review(${json(v,"topics")})")
+            "noteDraft" => eval_js(a, SIDE, "treo.previewNote(${json(v,"text")})")
+            "integration" => start_job(mut a, v)
+            _ => {}
+        }
+        return
+    }
+    match op {
+        "go" => navigate(a, text(v, "path"))
+        "back" => eval_js(a, MAIN, "history.back()")
+        "forward" => eval_js(a, MAIN, "history.forward()")
+        "reload" | "palette" => command(mut a, op, false)
+        "action" => command(mut a, text(v, "id"), false)
+        "openChat" => open_chat(mut a, text(v, "name"), text(v, "preview"))
+        "openNote" => eval_js(a, MAIN, "window.__treoOpenNote?.(${json(v, "name")})")
+        "closeNote" => eval_js(a, MAIN, "window.__treoCloseNote?.()")
+        "noteEdit" => {
+            let target = if a.views[WATCH].web != 0 && enabled(a, "watcher") { WATCH } else { MAIN }
+            eval_js(a, target, "window.__treoNoteEdit?.(${v.encode()})")
+        }
+        "phoneChat" => {
+            let n = thread_length(a.path, true).to_u64()
+            if n == 0 || text(v, "path") != a.path { return }
+            let link = "$IG${a.path[0..10+n]}/"
+            eval_js(a, SIDE, "treo.phoneChat(${quoted(a.path)},${quoted(link)},${std.json.encode(qr_rows(link))})")
+        }
+        "resizeSidebar" => {
+            let w = std.num.clamp(number(v, "width"), 280, 560)
+            a.preview = w.to_u32()
+            if flag(v, "done") {
+                a.preview = 0
+                set(mut a, "sidebar_width", std.json.Value.from_u64(w))
+                push_settings(a)
+            }
+            layout(a)
+        }
+        "endOverlay" => { a.overlay = false; a.render = true; layout(a) }
+        "draftUnavailable" => {
+            settings_window(mut a, "agents")
+            eval_js(a, SETTINGS, "settings.toast('Open Instagram Messages before adding a Note draft.','info')")
+        }
+        "clear" => { a.activity.clear(); a.render = true }
+        "switchProfile" => switch_profile(mut a, text(v, "id"))
+        "preview" => play(a, text(v, "sound"), false)
+        "test" => alert(mut a, text(v, "kind"), "Treogram", "Your notifications are working.", false)
+        _ => { change_list(mut a, op, v); push_settings(a) }
+    }
+}

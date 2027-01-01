@@ -198,7 +198,6 @@ canvas#fx{position:fixed;inset:0;z-index:9;pointer-events:none}
       <div class="where" id="where">
         <span class="fi">📁</span>
         <div class="t"><b>Install location <em id="dirTag">Default</em></b><code id="dir" title=""></code></div>
-        <button class="btn ghost small" id="browse">Change…</button>
       </div>
       <div class="whereNote" id="whereNote"><span id="whereMsg"></span><button id="resetDir" hidden>Use default</button></div>
       <div class="grow"></div>
@@ -212,7 +211,7 @@ canvas#fx{position:fixed;inset:0;z-index:9;pointer-events:none}
       <h2>Remove Treogram?</h2>
       <p class="lead">Quit Treogram from the system tray first. Setup will remove the app, shortcuts and Windows entries.</p>
       <div class="opts">
-        <div class="opt" data-opt="wipe"><div class="t"><b>Also delete my data</b><span>Settings, pinned chats and your Instagram sign-in</span></div><div class="sw"></div></div>
+        <p>Your settings and sign-in data will stay on this PC.</p>
       </div>
       <div class="grow"></div>
       <div class="actions"><button class="btn ghost" id="cancel">Keep it</button><button class="btn danger" id="un">Uninstall</button></div>
@@ -255,14 +254,16 @@ let busy = false, page = null;
 const STEPS = UNINSTALL ? [
   ["close","Checking that Treogram is closed"],["shortcuts","Removing shortcuts"],["files","Removing files"],["registry","Cleaning up Windows entries"]
 ] : [
-  ["windows","Checking Windows"],["webview","Microsoft Edge WebView2"],["vcrt","Visual C++ runtime"],
+  ["webview","Microsoft Edge WebView2"],
   ["copy","Copying Treogram"],["shortcuts","Creating shortcuts"],["register","Registering with Windows"]
 ];
 const ICON_OK = '<svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="#06270f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_ERR = '<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3L3 9" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 
 // ── setup page content
-for (const el of ["#barIcon","#heroIcon"]) if (INIT.icon) $(el).src = INIT.icon;
+for (const el of ["#barIcon","#heroIcon"]) {
+  $(el).src = INIT.icon || 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#8b4bf5"/><stop offset=".6" stop-color="#df2975"/><stop offset="1" stop-color="#ffa551"/></linearGradient></defs><rect width="96" height="96" rx="25" fill="url(#a)"/><path d="M20 38L78 18 59 77 43 54 65 31 37 49Z" fill="white"/></svg>');
+}
 $("#barVer").textContent = "v" + INIT.version;
 function setDir(dir, isDefault, err) {
   $("#dir").innerHTML = ""; const b = document.createElement("bdi"); b.textContent = dir; $("#dir").append(b);
@@ -357,7 +358,7 @@ function start() {
   document.querySelectorAll(".row .t span").forEach(s => { s.textContent = ""; s.classList.remove("has"); });
   target = 0; $("#fill").style.width = "0";
   show("progress");
-  setTimeout(() => UNINSTALL ? send({t:"uninstall", wipe: !!opt("wipe")}) : send({t:"install", desktop: !!opt("desktop")}), 450);
+  setTimeout(() => UNINSTALL ? send({t:"uninstall", wipe: false}) : send({t:"install", desktop: !!opt("desktop")}), 450);
 }
 $("#go").onclick = start;
 $("#un").onclick = start;
@@ -366,7 +367,6 @@ if (!UNINSTALL) {
   $("#launch").onclick = () => send({t:"launch"});
   $("#openFolder").onclick = () => send({t:"folder"});
 }
-$("#browse").onclick = () => { if (!busy) send({t:"browse"}); };
 $("#resetDir").onclick = () => { if (!busy) send({t:"resetDir"}); };
 for (const id of ["#close","#cancel","#dClose","#eClose"]) { const b = $(id); if (b) b.onclick = () => { if (!busy) send({t:"close"}); }; }
 $("#min").onclick = () => send({t:"min"});

@@ -1,0 +1,254 @@
+namespace treogram
+
+priv const IG: str = "https://www.instagram.com"
+priv const INBOX: str = "/direct/inbox/"
+priv const VERSION: str = "0.2.0-blood.1"
+priv const BRIDGE: str = "window.ipc={postMessage:message=>window.chrome.webview.postMessage(message)};"
+
+priv struct View {
+    hwnd: u64 = 0
+    controller: u64 = 0
+    web: u64 = 0
+    ready: bool = false
+    verified: bool = false
+    handlers: Vec<u64> = []
+}
+
+priv struct App {
+    setup: str = ""
+    install_dir: str = ""
+    installed: bool = false
+    worker: u64 = 0
+    clearing: bool = false
+    look: str = ""
+    sidebar_look: str = ""
+    chat_image: str = ""
+    icon_image: str = ""
+    theme_color: str = ""
+    icon: u64 = 0
+    gpu: bool = true
+    low_memory: bool = false
+    blood_available: bool = false
+    worker_verified: bool = false
+    files: Map<str, str>
+    cfg: Map<str, std.json.Value>
+    config_path: str
+    data: str
+    smoke: bool
+    queue: u64
+    start: u64
+    environment: u64 = 0
+    views: Vec<View>
+    session: Session
+    inbox: Inbox
+    exit: bool = false
+    error: str = ""
+    preview: u32 = 0
+    overlay: bool = false
+    page: str = "{}"
+    path: str = ""
+    chat: str = ""
+    profile: str = ""
+    logged: bool = false
+    watcher_logged: bool = false
+    chats: str = "[]"
+    notes: str = "[]"
+    activity: Vec<str> = []
+    settings_page: str = ""
+    cards: Map<str, str> = Map.new<str, str>()
+    dirty: bool = false
+    render: bool = true
+    card_queue: Vec<str> = []
+    pending_chat: str = ""
+    profile_id: str = "default"
+    restart: bool = false
+    tray: bool = false
+    hidden: bool = false
+    call_until: u64 = 0
+    pin_unread: Map<str, u32> = Map.new<str, u32>()
+}
+
+priv fn text(v: std.json.Value, key: str) -> str {
+    let .Some(field) = v.get_first_view(key) else { return "" }
+    field.as_str() ?? ""
+}
+priv fn flag(v: std.json.Value, key: str) -> bool {
+    let .Some(field) = v.get_first_view(key) else { return false }
+    field.as_bool() ?? false
+}
+priv fn number(v: std.json.Value, key: str) -> u64 {
+    let .Some(field) = v.get_first_view(key) else { return 0 }
+    field.as_u64() ?? 0
+}
+priv fn setting(a: App, key: str) -> str {
+    let .Some(field) = a.cfg.get_view(key) else { return "" }
+    field.as_str() ?? ""
+}
+priv fn enabled(a: App, key: str) -> bool {
+    let .Some(field) = a.cfg.get_view(key) else { return false }
+    field.as_bool() ?? false
+}
+priv fn amount(a: App, key: str) -> u32 {
+    let .Some(field) = a.cfg.get_view(key) else { return 0 }
+    std.num.min(field.as_u64() ?? 0, 65535).to_u32()
+}
+priv fn file(a: App, name: str) -> str { a.files.get(name) ?? "" }
+priv fn elapsed(a: App) -> u64 needs { Win } { Win.ticks() - a.start }
+
+priv fn make_window(role: u64) -> u64 needs { Win } {
+    let instance = Win.module(0)
+    let cls = if role == MAIN { c"Treogram.Blood" } else { c"Treogram.Child" }
+    if role == MAIN || role == SETTINGS || role == POPUP {
+        let wc = WindowClass {
+            proc: Win.proc_addr().raw(), instance, name: cls.as_ptr(),
+            icon: Win.icon(instance, 1), cursor: Win.cursor(0, 32512),
+        }
+        if Win.register(wc) == 0 && Win.last_error() != 1410 { return 0 }
+    }
+    let w: i32 = std.num.min(if role == MAIN { 1240 } else { 980 }, Win.size(0) - 40)
+    let h: i32 = std.num.min(if role == MAIN { 840 } else { 720 }, Win.size(1) - 64)
+    if role == POPUP {
+        return Win.window(0x08000088, cls, c"Treogram alerts", 0x80000000, 0, 0, 360, 100, 0, 0, instance, 0)
+    }
+    let title = if role == MAIN { c"Treogram" } else { c"Treogram Settings" }
+    Win.window(0, cls, title, 0x02cf0000, (Win.size(0) - w) / 2, (Win.size(1) - h) / 2, w, h, 0, 0, instance, 0)
+}
+
+priv fn eval_js(a: App, role: u64, js: str) needs { Win, Com, std.Unsafe } {
+    let web = a.views[role].web
+    if web == 0 { return }
+    // An asynchronous navigation could already have replaced the document
+    // since the action was queued. Keep app data off sign-in and link pages.
+    if !a.smoke && (role == MAIN || role == WATCH) {
+        let source = com_text(web, 4, 65536)
+        if site(source) != 1 { return }
+        let guarded = "if(location.protocol==='https:' && /(^|\\.)instagram\\.com$/i.test(location.hostname) && location.hostname!=='l.instagram.com'){$js\n}"
+        let _ = Com.script(slot(web, 29), web, wide(guarded), 0)
+        return
+    }
+    let _ = Com.script(slot(web, 29), web, wide(js), 0)
+}
+
+priv fn navigate(a: App, path: str) needs { Win, Com, std.Unsafe } {
+    let web = a.views[MAIN].web
+    if web == 0 || !valid_path(path) || a.smoke { return }
+    if a.logged && !a.path.is_empty() && site(com_text(web, 4, 65536)) == 1 {
+        eval_js(a, MAIN, "if(window.__treoGo) window.__treoGo(${quoted(path)}); else location.assign(${quoted("$IG$path")})")
+    } else { let _ = Com.navigate(slot(web, 5), web, wide("$IG$path")) }
+}
+
+priv fn layout(a: App) needs { Win, Com, std.Unsafe } {
+    let mut_rect = Rect {}
+    let _ = Win.rect(a.views[MAIN].hwnd, mut mut_rect)
+    let scale = std.num.clamp(amount(a, "ui_scale"), 80, 150)
+    let w = if a.preview != 0 { a.preview } else { amount(a, "sidebar_width") }
+    let dpi = Win.dpi(a.views[MAIN].hwnd).to_f64() / 96.0
+    let side = (sidebar(mut_rect.right.to_f64() / dpi, scale, w, setting(a, "sidebar_mode") == "compact" && !a.overlay) * dpi).to_i32()
+    let right = setting(a, "sidebar_side") == "right"
+    for i in 0..a.views.len() {
+        let controller = a.views[i].controller
+        if controller == 0 { continue }
+        let bounds = mut_rect
+        if i == SIDE {
+            if right { bounds.left = bounds.right - side } else { bounds.right = side }
+        } else if i == MAIN {
+            if right { bounds.right -= side } else { bounds.left = side }
+        } else if i >= SETTINGS {
+            let _ = Win.rect(a.views[i].hwnd, mut bounds)
+        }
+        let _ = Com.bounds(slot(controller, 6), controller, bounds)
+    }
+}
+
+priv fn request_view(mut a: App, role: u64) needs { Win, Com, std.Unsafe } {
+    if a.environment == 0 { return }
+    if a.views[role].hwnd == 0 {
+        let window = if role == SETTINGS || role == POPUP { make_window(role) } else { a.views[MAIN].hwnd }
+        a.views[role].hwnd = window
+    }
+    let parent = a.views[role].hwnd
+    if parent == 0 { a.error = "Unable to create the window."; return }
+    for kind in 0..9u64 {
+        let ptr = handler(kind, role, a.queue, a.views[MAIN].hwnd)
+        if kind == NAVIGATION && (a.smoke || role == SIDE || role >= SETTINGS) {
+            std.ffi.MutPtr.from_raw<u64>(ptr).write_at(9, 1)
+        }
+        a.views[role].handlers.push(ptr)
+    }
+    let done = a.views[role].handlers[CONTROLLER]
+    if Com.create(slot(a.environment, 3), a.environment, parent, done) < 0 {
+        a.error = "WebView2 could not create the browser."
+    }
+}
+
+priv fn html(a: App, role: u64) -> str {
+    if role == SETUP {
+        let init = "{mode:${quoted(a.setup)},dir:${quoted(a.install_dir)},size:'Under 5 MB',version:'$VERSION'}"
+        let source = file(a, "setup.html").replace("/*__INIT__*/null", init)
+        return source.replace("<head>", "<head><script>$BRIDGE</script>")
+    }
+    let name = if role == SIDE { "sidebar.html" } else if role == SETTINGS { "settings.html" } else { "popup.html" }
+    let source = file(a, name)
+    let themes = file(a, "themes.js")
+    let page = source.replace("/*__THEMES__*/", themes)
+    page.replace("<head>", "<head><script>$BRIDGE</script>")
+}
+
+priv fn script(a: App, role: u64) -> str {
+    let name = if role == MAIN { "main" } else { "watcher" }
+    let js = "if(window===window.top && location.protocol==='https:' && /(^|\\.)instagram\\.com$/i.test(location.hostname)){\n"
+    js.push(BRIDGE)
+    js.push("window.__TREO_LOOK=${a.look};")
+    js.push("window.__TREO_ROLE='$name';window.__TREO_HIDE_NAV=${role == MAIN && enabled(a, "hide_ig_nav")};\n")
+    for key in ["themes.js", "instagram.js", "enhance.js", "media.js", "feed.js"] {
+        if role == WATCH && key == "enhance.js" { break }
+        if key == "feed.js" { js.push(file(a, key).replace("/*__FEED_POLICY__*/null", treogram.feed.table())) }
+        else { js.push(file(a, key)) }
+        js.push("\n;\n")
+        if key == "themes.js" { js.push(RESOLVE_THEME) }
+    }
+    js.push("}")
+    js
+}
+
+priv fn controller_ready(mut a: App, role: u64, ctrl: u64) needs { Win, Com, std.Unsafe } {
+    let web: u64 = 0
+    if ctrl == 0 || Com.result(slot(ctrl, 25), ctrl, mut web) < 0 || web == 0 {
+        a.error = "WebView2 controller initialization failed."
+        return
+    }
+    a.views[role].controller = ctrl
+    a.views[role].web = web
+    layout(a)
+    let _ = Com.flag(slot(ctrl, 4), ctrl, if role == WATCH { 0 } else { 1 })
+    let _ = Com.zoom(slot(ctrl, 8), ctrl, std.num.clamp(amount(a, "ui_scale"), 80, 150).to_f64() / 100.0)
+    for kind in IPC..=TITLE {
+        let index: u64 = match kind { 4 => 34, 5 => 7, 6 => 44, _ => 46 }
+        let token: u64 = 0
+        if Com.event(slot(web, index), web, a.views[role].handlers[kind], mut token) < 0 {
+            a.error = "WebView2 event registration failed."
+            return
+        }
+    }
+    if role == MAIN || role == WATCH {
+        let done = a.views[role].handlers[INJECTED]
+        if Com.script(slot(web, 27), web, wide(script(a, role)), done) < 0 { a.error = "Page initialization failed." }
+    } else if Com.navigate(slot(web, 6), web, wide(html(a, role))) < 0 { a.error = "Local page failed to load." }
+}
+
+priv fn injected(a: App, role: u64) needs { Com, std.Unsafe } {
+    let web = a.views[role].web
+    if a.smoke {
+        let _ = Com.navigate(slot(web, 6), web, wide("<!doctype html><title>Treogram fixture</title><main></main>"))
+        return
+    }
+    let path = INBOX
+    if role == WATCH && !enabled(a, "watcher") { return }
+    if role == MAIN {
+        let last = setting(a, "last_page")
+        let start = setting(a, "start_page")
+        if start == "home" { path = "/" }
+        if start == "last" && valid_path(last) { path = last }
+    }
+    let _ = Com.navigate(slot(web, 5), web, wide("$IG$path"))
+}

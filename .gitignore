@@ -6,3 +6,5 @@ release-key.pem
 /.claude
 *.zip
 *.log
+/blood/vendor/
+/blood/.blood/

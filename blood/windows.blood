@@ -1,0 +1,126 @@
+namespace treogram
+
+@repr(C) @derive(Copy)
+priv struct Rect { left: i32 = 0, top: i32 = 0, right: i32 = 0, bottom: i32 = 0 }
+
+@repr(C) @derive(Copy)
+priv struct Msg {
+    hwnd: u64 = 0
+    id: u32 = 0
+    w: u64 = 0
+    l: u64 = 0
+    time: u32 = 0
+    x: i32 = 0
+    y: i32 = 0
+    extra: u32 = 0
+}
+
+@repr(C)
+priv struct WindowClass {
+    size: u32 = 80
+    style: u32 = 0
+    proc: u64
+    class_extra: i32 = 0
+    window_extra: i32 = 0
+    instance: u64
+    icon: u64
+    cursor: u64
+    brush: u64 = 6
+    menu: u64 = 0
+    name: u64
+    small_icon: u64 = 0
+}
+
+priv extern service Win {
+    fn reg_set(h: u64, @ptr path: [u16], @ptr name: [u16], kind: u32, @ptr value: [u16], size: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_delete(h: u64, @ptr path: [u16]) -> i32 = "RegDeleteKeyW"
+    fn reg_clear(h: u64, @ptr path: [u16], @ptr name: [u16]) -> i32 = "RegDeleteKeyValueW"
+    fn folder(hwnd: u64, id: i32, token: u64, flags: u32, @ptr mut path: [u16]) -> i32 = "SHGetFolderPathW"
+    fn create_object(@ptr cls: [u64], outer: u64, kind: u32, @ptr iid: [u64], mut out: u64) -> i32 = "CoCreateInstance"
+    fn delete(@ptr name: [u16]) -> i32 = "DeleteFileW"
+    fn thread(sa: u64, size: u64, code: u64, data: u64, flags: u32, id: u64) -> u64 = "CreateThread"
+    @c_symbol("treo_worker") fn worker_addr() -> std.ffi.CFn<u64>
+    fn mutex(attrs: u64, owned: i32, @ptr name: [u16]) -> u64 = "CreateMutexW"
+    fn last_error() -> u32 = "GetLastError"
+    fn close(handle: u64) -> i32 = "CloseHandle"
+    fn find(cls: std.ffi.CStr, title: u64) -> u64 = "FindWindowA"
+    fn launch(hwnd: u64, verb: u64, @ptr target: [u16], @ptr args: [u16], dir: u64, show: i32) -> u64 = "ShellExecuteW"
+    fn tray(op: u32, @ptr data: [u64]) -> i32 = "Shell_NotifyIconW"
+    fn create_menu() -> u64 = "CreatePopupMenu"
+    fn add_menu(menu: u64, flags: u32, id: u64, @ptr text: [u16]) -> i32 = "AppendMenuW"
+    fn track_menu(menu: u64, flags: u32, x: i32, y: i32, reserved: i32, hwnd: u64, rect: u64) -> u32 = "TrackPopupMenu"
+    fn destroy_menu(menu: u64) -> i32 = "DestroyMenu"
+    fn position(@ptr mut point: [i32]) -> i32 = "GetCursorPos"
+    fn sound(@ptr name: [u16], module: u64, flags: u32) -> i32 = "PlaySoundW"
+    fn stop(name: u64, module: u64, flags: u32) -> i32 = "PlaySoundW"
+    fn module(name: u64) -> u64 = "GetModuleHandleW"
+    fn module_file(module: u64, @ptr mut name: [u16], cap: u32) -> u32 = "GetModuleFileNameW"
+    fn icon(module: u64, name: u64) -> u64 = "LoadIconW"
+    fn cursor(module: u64, name: u64) -> u64 = "LoadCursorW"
+    fn register(wc: WindowClass) -> u16 = "RegisterClassExA"
+    fn window(ex: u32, cls: std.ffi.CStr, title: std.ffi.CStr, style: u32, x: i32, y: i32, w: i32, h: i32, owner: u64, menu: u64, module: u64, param: u64) -> u64 = "CreateWindowExA"
+    fn process() -> u64 = "GetCurrentProcess"
+    fn memory(proc: u64, @ptr mut counters: [u64], size: u32) -> i32 = "K32GetProcessMemoryInfo"
+    fn window_rect(hwnd: u64, mut rect: Rect) -> i32 = "GetWindowRect"
+    fn iconic(hwnd: u64) -> i32 = "IsIconic"
+    fn maximized(hwnd: u64) -> i32 = "IsZoomed"
+    fn caption(hwnd: u64, id: u32, mut color: u32, size: u32) -> i32 = "DwmSetWindowAttribute"
+    fn send(hwnd: u64, msg: u32, w: u64, l: u64) -> u64 = "SendMessageW"
+    fn png_icon(@ptr image: [u8], size: u32, icon: i32, version: u32, w: i32, h: i32, flags: u32) -> u64 = "CreateIconFromResourceEx"
+    fn destroy_icon(icon: u64) -> i32 = "DestroyIcon"
+    fn rect(hwnd: u64, mut rect: Rect) -> i32 = "GetClientRect"
+    fn default_proc(hwnd: u64, msg: u32, w: u64, l: u64) -> u64 = "DefWindowProcA"
+    fn show(hwnd: u64, mode: i32) -> i32 = "ShowWindow"
+    fn foreground(hwnd: u64) -> i32 = "SetForegroundWindow"
+    fn active() -> u64 = "GetForegroundWindow"
+    fn title(hwnd: u64, @ptr text: [u16]) -> i32 = "SetWindowTextW"
+    fn destroy(hwnd: u64) -> i32 = "DestroyWindow"
+    fn size(index: i32) -> i32 = "GetSystemMetrics"
+    fn dpi(hwnd: u64) -> u32 = "GetDpiForWindow"
+    fn visible(hwnd: u64) -> i32 = "IsWindowVisible"
+    fn timer(hwnd: u64, id: u64, ms: u32, proc: u64) -> u64 = "SetTimer"
+    fn move_window(hwnd: u64, x: i32, y: i32, w: i32, h: i32, redraw: i32) -> i32 = "MoveWindow"
+    fn message(hwnd: u64, @ptr text: [u16], @ptr caption: [u16], flags: u32) -> i32 = "MessageBoxW"
+    fn open(hwnd: u64, verb: u64, @ptr target: [u16], args: u64, dir: u64, show: i32) -> u64 = "ShellExecuteW"
+    fn set_env(@ptr key: [u16], @ptr value: [u16]) -> i32 = "SetEnvironmentVariableW"
+    fn replace_file(@ptr src: [u16], @ptr dst: [u16], flags: u32) -> i32 = "MoveFileExW"
+    @c_symbol("treo_proc") fn proc_addr() -> std.ffi.CFn<u64>
+    @c_symbol("treo_query") fn query_addr() -> std.ffi.CFn<u64>
+    @c_symbol("treo_callback") fn invoke_addr() -> std.ffi.CFn<u64>
+    fn init(reserved: u64, flags: u32) -> i32 = "CoInitializeEx"
+    fn uninit() = "CoUninitialize"
+    fn environment(browser: u64, @ptr folder: [u16], options: u64, done: u64) -> i32 = "CreateCoreWebView2EnvironmentWithOptions"
+    fn alloc(flags: u32, bytes: u64) -> u64 = "GlobalAlloc"
+    fn free(p: u64) -> u64 = "GlobalFree"
+    fn release_text(p: u64) = "CoTaskMemFree"
+    fn length(p: u64) -> i32 = "lstrlenW"
+    fn post(hwnd: u64, message: u32, w: u64, l: u64) -> i32 = "PostMessageW"
+    fn get(mut msg: Msg, hwnd: u64, first: u32, last: u32) -> i32 = "GetMessageW"
+    fn translate(msg: Msg) -> i32 = "TranslateMessage"
+    fn dispatch(msg: Msg) -> u64 = "DispatchMessageW"
+    fn ticks() -> u64 = "GetTickCount64"
+    @c_symbol("treo_ref") fn ref_addr() -> std.ffi.CFn<u64>
+}
+
+@target(os = "windows") @c_fn("treo_ref")
+priv fn keep_handler(_self: u64) -> u32 { 2 }
+
+priv extern service Com {
+    @indirect fn clear(fp: u64, obj: u64, handler: u64) -> i32
+    @indirect fn query(fp: u64, obj: u64, @ptr iid: [u64], mut out: u64) -> i32
+    @indirect fn save_link(fp: u64, obj: u64, @ptr path: [u16], remember: i32) -> i32
+    @indirect fn simple(fp: u64, obj: u64) -> i32
+    @indirect fn result(fp: u64, obj: u64, mut out: u64) -> i32
+    @indirect fn flag(fp: u64, obj: u64, value: i32) -> i32
+    @indirect fn create(fp: u64, obj: u64, parent: u64, handler: u64) -> i32
+    @indirect fn event(fp: u64, obj: u64, handler: u64, mut token: u64) -> i32
+    @indirect fn navigate(fp: u64, obj: u64, @ptr url: [u16]) -> i32
+    @indirect fn script(fp: u64, obj: u64, @ptr code: [u16], done: u64) -> i32
+    @indirect fn bounds(fp: u64, obj: u64, move rect: Rect) -> i32
+    @indirect fn zoom(fp: u64, obj: u64, scale: f64) -> i32
+}
+
+priv fn slot(obj: u64, index: u64) -> u64 needs { std.Unsafe } {
+    let table = std.ffi.Ptr.from_raw<u64>(obj).read()
+    std.ffi.Ptr.from_raw<u64>(table).read_at(index)
+}

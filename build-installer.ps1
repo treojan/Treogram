@@ -1,9 +1,8 @@
 # From Windows PowerShell at the repository root, run .\build-installer.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 $started = (Get-Date).AddSeconds(-1)
-$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+$target = 'target'
 $app = Join-Path $target 'dist\treogram.exe'
 $setup = Join-Path $target 'dist\Treogram-Setup.exe'
 
@@ -37,18 +36,15 @@ function Test-BuildArtifact([string]$File) {
     return $before
 }
 
-Write-Host "Building Treogram..." -ForegroundColor Magenta
-cargo build --locked --profile dist -p treogram
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& "$PSScriptRoot\tools\build.ps1" -Smoke
 $appHash = Test-BuildArtifact $app
-
-Write-Host "Building the installer..." -ForegroundColor Magenta
-cargo build --locked --profile dist -p treogram-setup
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $setupHash = Test-BuildArtifact $setup
 if ((Get-BuildDigest $app) -ne $appHash) { throw 'The app changed during packaging.' }
 
 New-Item -ItemType Directory -Force dist | Out-Null
+$portable = Join-Path $PSScriptRoot 'dist\treogram.exe'
+Copy-Item -LiteralPath $app -Destination $portable -Force
+if ((Test-BuildArtifact $portable) -ne $appHash) { throw 'The portable copy differs from the build.' }
 $output = Join-Path $PSScriptRoot 'dist\Treogram-Setup.exe'
 Copy-Item -LiteralPath $setup -Destination $output -Force
 if ((Test-BuildArtifact $output) -ne $setupHash) { throw 'The installer copy differs from the build.' }

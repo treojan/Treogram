@@ -1,0 +1,102 @@
+[
+  [
+    "palette",
+    "Command palette",
+    "Ctrl+K"
+  ],
+  [
+    "settings",
+    "Open settings",
+    "Ctrl+,"
+  ],
+  [
+    "feed",
+    "Tune feed and manage blocks",
+    "Ctrl+Alt+F"
+  ],
+  [
+    "agents",
+    "Open AI tools and Meta",
+    "Ctrl+Alt+A"
+  ],
+  [
+    "alerts",
+    "Open notification center",
+    "Ctrl+Alt+N"
+  ],
+  [
+    "search",
+    "Search Instagram",
+    "Ctrl+Shift+K"
+  ],
+  [
+    "focus",
+    "Toggle Focus mode",
+    "Ctrl+Shift+F"
+  ],
+  [
+    "messagesOnly",
+    "Toggle Messages-only mode",
+    "Ctrl+Shift+M"
+  ],
+  [
+    "bookmark",
+    "Bookmark this page",
+    "Ctrl+D"
+  ],
+  [
+    "pip",
+    "Picture in picture",
+    "Ctrl+Shift+P"
+  ],
+  [
+    "emoji",
+    "Emoji picker",
+    "Ctrl+E"
+  ],
+  [
+    "sidebar",
+    "Compact / expanded sidebar",
+    "Ctrl+B"
+  ],
+  [
+    "dnd",
+    "Cycle who can reach you",
+    "Ctrl+Shift+D"
+  ],
+  [
+    "media",
+    "Play / pause video",
+    "Ctrl+Shift+Space"
+  ],
+  [
+    "home",
+    "Go to Home",
+    "Alt+1"
+  ],
+  [
+    "reels",
+    "Go to Reels",
+    "Alt+2"
+  ],
+  [
+    "explore",
+    "Go to Explore",
+    "Alt+3"
+  ],
+  [
+    "inbox",
+    "Go to Messages",
+    "Alt+4"
+  ],
+  [
+    "profile",
+    "Go to your profile",
+    "Alt+5"
+  ],
+  [
+    "theme",
+    "Next theme",
+    "Ctrl+Shift+T"
+  ]
+]

@@ -39,24 +39,15 @@ jobs:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: dist
-
-      - name: Check the tag matches Cargo.toml
+      - name: Check the tag matches the Blood package
         run: |
           if ($env:TAG -cnotmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
             throw "Tag '$env:TAG' is not of the form v1.2.3 or v1.2.3-beta.1"
           }
           $version = $Matches[1]
-          $toml = Get-Content Cargo.toml -Raw
-          if ($toml -notmatch '(?ms)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"') {
-            throw 'Cargo.toml has no [workspace.package] version'
-          }
-          if ($Matches[1] -cne $version) {
-            throw "Tag $env:TAG is version $version but Cargo.toml says $($Matches[1]). Bump [workspace.package] version, commit, and tag that commit."
+          $package = Get-Content blood/package.blood -Raw
+          if ($package -notmatch 'version:\s*"([^"]+)"' -or $Matches[1] -cne $version) {
+            throw "Tag $env:TAG must match blood/package.blood"
           }
           "VERSION=$version" >> $env:GITHUB_ENV
           Write-Host "Releasing Treogram $version"
@@ -78,32 +69,8 @@ jobs:
           }
           throw 'OpenSSL 3 not found on the runner'
 
-      - name: Build the app
-        run: cargo build --profile dist -p treogram --locked
-
-      - name: Test the app and installer
-        run: cargo test --workspace --locked
-
-      - name: Self-test the app
-        # The updater runs every downloaded exe with --treogram-self-test and rejects it
-        # unless it prints this line and exits 0. Catch a broken build here, not on users' PCs.
-        run: |
-          $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
-          $p = Start-Process target\dist\treogram.exe -ArgumentList '--treogram-self-test' -WindowStyle Hidden -PassThru -RedirectStandardOutput $out
-          $null = $p.Handle  # keeps ExitCode available after exit
-          if (-not $p.WaitForExit(30000)) {
-            $p.Kill()
-            throw 'Self-test hung. Is updater::handle_cli() the first thing main() calls?'
-          }
-          $line = "$(Get-Content $out -Raw)".Trim()
-          if ($p.ExitCode -ne 0 -or $line -cne "treogram-self-test ok $env:VERSION") {
-            throw "Self-test failed: exit $($p.ExitCode), output '$line'"
-          }
-          Write-Host $line
-
-      - name: Build the installer
-        # The installer embeds target/dist/treogram.exe, so it must come second.
-        run: cargo build --profile dist -p treogram-setup --locked
+      - name: Build and test the Blood app and installer
+        run: ./tools/build.ps1 -Smoke
 
       - name: Assemble assets and manifest
         run: |
@@ -141,15 +108,10 @@ jobs:
             Remove-Item $key -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Verify the signature with the app's public key
-        # Uses the key compiled into the app (src/updater.rs), so a wrong secret fails here
-        # instead of producing a release no installed copy would accept.
+      - name: Verify the signature with the pinned release key
         run: |
-          $src = Get-Content src\updater.rs -Raw
-          if ($src -notmatch 'const PUBLIC_KEY: \[u8; 32\] = hex32\("([0-9a-fA-F]{64})"\)') {
-            throw 'PUBLIC_KEY not found in src/updater.rs'
-          }
-          $hex = $Matches[1]
+          $hex = (Get-Content tools/release-public-key.hex -Raw).Trim()
+          if ($hex -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid release public key' }
           # Ed25519 SubjectPublicKeyInfo = fixed 12-byte DER prefix + the raw 32-byte key.
           [byte[]]$der = @(0x30,0x2a,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x03,0x21,0x00) + @(0..31 | ForEach-Object { [Convert]::ToByte($hex.Substring($_ * 2, 2), 16) })
           $pub = Join-Path $env:RUNNER_TEMP 'release-pub.pem'

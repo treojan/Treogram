@@ -1,0 +1,202 @@
+namespace treogram
+
+priv fn tray_icon(hwnd: u64, remove: bool) -> bool needs { Win } {
+    // NOTIFYICONDATAW on Windows x64. Use a zeroed buffer for the unused
+    // balloon data and keep a stable numeric ID for this window.
+    let data = Vec.filled<u64>(122, 0)
+    data[0] = 976
+    data[1] = hwnd
+    data[2] = 1 | (7u64 << 32)
+    data[3] = TRAY.to_u64()
+    data[4] = Win.icon(Win.module(0), 1)
+    data[5] = 0x006f006500720054
+    data[6] = 0x006d006100720067
+    Win.tray(if remove { 2 } else { 0 }, data) != 0
+}
+
+priv fn tray_click(mut a: App, l: u64) needs { Win, Com, std.Unsafe } {
+    let hwnd = a.views[MAIN].hwnd
+    if l == 514 || l == 515 { present(hwnd); return }
+    if l != 517 { return }
+    let menu = Win.create_menu()
+    defer { let _ = Win.destroy_menu(menu) }
+    let _ = Win.add_menu(menu, 0, 1, wide("Open Treogram"))
+    let _ = Win.add_menu(menu, 0, 2, wide("Settings"))
+    let _ = Win.add_menu(menu, if setting(a, "mode") == "mute" { 8 } else { 0 }, 3, wide("Do not disturb"))
+    let _ = Win.add_menu(menu, 0, 4, wide("Quit"))
+    let pos = Vec.filled<i32>(2, 0)
+    let _ = Win.position(mut pos)
+    let _ = Win.foreground(hwnd)
+    match Win.track_menu(menu, 258, pos[0], pos[1], 0, hwnd, 0) {
+        1 => present(hwnd)
+        2 => settings_window(mut a, "")
+        3 => {
+            let next = if setting(a, "mode") == "mute" { "all" } else { "mute" }
+            configure(mut a, "mode", .Str { value: next })
+        }
+        4 => a.exit = true
+        _ => {}
+    }
+}
+
+priv fn play(a: App, id: str, repeat: bool) needs { Win } {
+    if a.smoke { return }
+    let limited = id == "blood-drop" || id == "blood-pulse" || id == "blood-echo"
+    if limited && !a.blood_available { return }
+    if limited || id == "bell" || (id.starts_with("custom-") && valid_id(id)) {
+        let path = if id == "bell" { std.path.join(a.data, "sounds/pleasing-bell.wav") }
+            else if limited { std.path.join(a.data, "sounds/$id.wav") }
+            else { std.path.join(a.data, "sounds/custom/$id.wav") }
+        if Win.sound(wide(path), 0, if repeat { 131083 } else { 131075 }) != 0 { return }
+    }
+    let alias = match id {
+        "none" | "" => return
+        "bell" => "SystemAsterisk"
+        "warm" => "SystemExit"
+        "ring-soft" => "SystemExclamation"
+        _ => "SystemNotification"
+    }
+    let _ = Win.sound(wide(alias), 0, if repeat { 65545 } else { 65537 })
+}
+
+priv fn stop_call(mut a: App) needs { Win, Com, std.Unsafe } {
+    if a.call_until != 0 { let _ = Win.stop(0, 0, 0) }
+    a.call_until = 0
+    a.inbox.recent.retain { r => r.kind != "call" }
+    eval_js(a, POPUP, "pop.remove('call')")
+    let _ = a.cards.remove("call")
+}
+
+priv struct Card { id: str, kind: str, name: str, sub: str, body: str }
+
+priv fn show_card(mut a: App, card: Card) needs { Win, Com, std.Unsafe } {
+    let id = card.id
+    let name = card.name
+    let kind = card.kind
+    if a.views[POPUP].hwnd == 0 { request_view(mut a, POPUP) }
+    let ms = if kind == "typing" { 5000u32 } else { std.num.clamp(amount(a, "card_seconds"), 3, 30) * 1000 }
+    let initial = limited(name, 1)
+    let js = "pop.add({id:${quoted(id)},kind:${quoted(kind)},name:${quoted(name)},initials:${quoted(initial)},sub:${quoted(card.sub)},body:${quoted(card.body)},ms:$ms,sticky:${kind == "call" || kind == "heart"}})"
+    if a.cards.len() > 100 { a.cards.clear() }
+    a.cards.insert(id.clone(), name.clone())
+    if a.views[POPUP].ready { eval_js(a, POPUP, js) }
+    else if a.card_queue.len() < 12 { a.card_queue.push(js) }
+}
+
+priv fn popup_event(mut a: App, msg: std.json.Value) needs { Win, Com, std.Unsafe } {
+    let hwnd = a.views[POPUP].hwnd
+    let action = text(msg, "t")
+    if action == "size" {
+        if a.smoke { return }
+        let height = std.num.min(number(msg, "h"), 720).to_i32()
+        if height == 0 { let _ = Win.show(hwnd, 0); return }
+        let _ = Win.move_window(hwnd, Win.size(0) - 376, Win.size(1) - height - 72, 360, height, 1)
+        let _ = Win.show(hwnd, 4)
+        return
+    }
+    let id = text(msg, "id")
+    let name = a.cards.remove(id) ?? return
+    if id == "call" { stop_call(mut a) }
+    if action != "click" { return }
+    present(a.views[MAIN].hwnd)
+    if id == "call" || name == "Someone" { navigate(a, INBOX) }
+    else { open_chat(mut a, name, "") }
+}
+
+priv fn person(a: App, key: str, name: str) -> bool {
+    for row in list(a, key) {
+        if normalized(row.as_str() ?? "") == name { return true }
+    }
+    false
+}
+
+priv fn muted_word(a: App, body: str) -> bool {
+    for row in list(a, "mute_keywords") {
+        let word = normalized(row.as_str() ?? "")
+        if !word.is_empty() && body.contains(word) { return true }
+    }
+    false
+}
+
+priv fn quiet_now(a: App) -> bool needs { std.sys.Clock } {
+    let q = a.cfg.get("quiet") ?? return false
+    if !flag(q, "enabled") { return false }
+    let now = std.time.local(std.sys.Clock.wall()) ?? return true
+    let minute = now.time.hour.to_u32() * 60 + now.time.minute.to_u32()
+    quiet(true, (number(q, "start") % 1440).to_u32(), (number(q, "end") % 1440).to_u32(), minute)
+}
+
+priv fn alert(mut a: App, kind: str, sender: str, content: str, generic: bool) needs { Win, Com, std.Unsafe, std.sys.Clock } {
+    if sender.len() > 512 || content.len() > 16384 { return }
+    let name = if sender.trim().is_empty() { "Someone" } else { sender.trim() }
+    let body = content.clone()
+    if !generic && normalized(name) == "instagram" {
+        let split = body.find(": ") ?? body.len()
+        if split > 0 && split < body.len() && split <= 60 {
+            name = body[0..split].clone()
+            body = body[split + 2..body.len()].clone()
+        }
+    }
+    let n = normalized(name)
+    let b = normalized(body)
+    let now = elapsed(a)
+    if kind != "typing" && receive(mut a.inbox, now, kind, n, b, generic) != 1 { return }
+    let priority = person(a, "priority", n)
+    let pin = ""
+    let current = false
+    for row in list(a, "pins") {
+        if normalized(text(row, "name")) == n {
+            pin = text(row, "id")
+            priority = priority || flag(row, "priority")
+            current = a.path == text(row, "path")
+            break
+        }
+    }
+    priority = priority && !generic
+    let active = Win.active() == a.views[MAIN].hwnd
+    let opened = active && a.path.starts_with("/direct/t/") && (current || normalized(a.chat) == n)
+    let q = a.cfg.get("quiet") ?? std.json.Value.Null
+    let prefs = Alert {
+        mode: match setting(a, "mode") { "mute" => 2, "priority" => 1, _ => 0 },
+        messages: enabled(a, "notify_messages"), calls: enabled(a, "notify_calls"),
+        missed: enabled(a, "notify_missed"), typing: enabled(a, "notify_typing"), priority,
+        muted_chat: person(a, "muted_chats", n), muted_word: kind == "message" && muted_word(a, b),
+        quiet_now: quiet_now(a), allow_priority: flag(q, "allow_priority"), allow_calls: flag(q, "allow_calls"),
+        window_active: active, chat_open: opened,
+    }
+    let result = delivery(prefs, kind)
+    if kind == "typing" {
+        if result == 1 { show_card(mut a, Card { id: "typing:$n", kind: kind.clone(), name, sub: "", body: "" }) }
+        return
+    }
+    if kind == "missed" { stop_call(mut a) }
+    let label = match kind { "call" => "Incoming call", "missed" => "Missed call", _ => "New message" }
+    let safe = if kind != "message" { label.clone() }
+        else if enabled(a, "show_previews") && !prefs.muted_chat && !prefs.muted_word { body.clone() } else { "" }
+    if enabled(a, "alert_history") {
+        let reason = match result {
+            3 => "Muted chat", 4 => "Muted word", 5 => "Alerts off", 6 => "Do not disturb",
+            7 => "Hearts only", 8 => "Quiet hours", 9 => "Chat open", _ => ""
+        }
+        let ts = std.time.wall_ns() / 1000000
+        let record = "{kind:${quoted(kind)},name:${quoted(name)},body:${quoted(safe)},status:${quoted(reason)},priority:$priority,generic:$generic,ts:$ts}"
+        a.activity.insert(0, record) ?? return
+        a.activity.truncate(std.num.min(50, a.activity.len()))
+    }
+    if !pin.is_empty() && !opened && kind == "message" {
+        let before = a.pin_unread.get(pin) ?? 0
+        a.pin_unread.insert(pin, before + 1)
+    }
+    a.render = true
+    if result != 1 && result != 2 { return }
+    let sound = match kind {
+        "call" => "sound_call", "missed" => "sound_missed",
+        _ => if priority { "sound_priority" } else { "sound_message" }
+    }
+    if kind == "call" { a.call_until = now + 60000 }
+    if !a.smoke { play(a, alert_sound(a, sound), kind == "call") }
+    if result == 2 { return }
+    let id = if kind == "call" { "call" } else { "$kind:$n" }
+    let style = if kind == "message" && priority { "heart" } else { kind.clone() }
+    show_card(mut a, Card { id, kind: style, name, sub: label, body: if kind == "message" { safe.clone() } else { "" } })
+}

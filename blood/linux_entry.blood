@@ -1,0 +1,5 @@
+namespace treogram.linux
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, treogram.Gtk } { treogram.linux_main() }
+}

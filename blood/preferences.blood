@@ -1,0 +1,190 @@
+namespace treogram
+
+priv const RESOLVE_THEME: str = "TREO_BLOOD.sync();window.__TREO_LOOK.theme??=TREO_THEMES.find(t=>t.id===window.__TREO_LOOK.themeId&&t.mode)||null;"
+
+priv fn json(v: std.json.Value, key: str) -> str {
+    let .Some(value) = v.get_first_view(key) else { return "null" }
+    value.encode()
+}
+
+priv fn quoted(s: str) -> str { std.json.encode(s) }
+
+priv fn entry(a: App, key: str) -> str {
+    let .Some(value) = a.cfg.get_view(key) else { return "null" }
+    value.encode()
+}
+
+priv fn set(mut a: App, key: str, value: std.json.Value) {
+    a.cfg.insert(key.clone(), value.clone())
+    a.dirty = true
+    a.render = true
+}
+
+priv fn set_string(mut a: App, key: str, value: str) {
+    set(mut a, key, .Str { value: value.clone() })
+}
+
+priv fn save(mut a: App) needs { std.sys.Fs } {
+    if !a.dirty || a.smoke { return }
+    let dir = std.path.parent(a.config_path) ?? return
+    std.sys.Fs.make_dir_all(dir) ?? return
+    std.sys.Fs.write_atomic(a.config_path, std.json.encode(a.cfg)) ?? return
+    a.dirty = false
+}
+
+priv fn list(a: App, key: str) -> Vec<std.json.Value> {
+    std.json.decode<Vec<std.json.Value>>(entry(a, key)) ?? []
+}
+
+priv fn put_list(mut a: App, key: str, values: Vec<std.json.Value>) {
+    set(mut a, key, std.json.Value.parse(std.json.encode(values)) ?? return)
+}
+
+priv fn actions(a: App) -> Vec<Vec<str>> {
+    std.json.decode<Vec<Vec<str>>>(file(a, "actions.json")) ?? []
+}
+
+priv fn appearance(a: App, include_image: bool) -> str {
+    let look = Map.new<str, std.json.Value>()
+    for pair in ["themeId:theme", "font:font", "fontEverywhere:font_everywhere", "density:density",
+        "radius:radius", "uiScale:ui_scale", "reducedMotion:reduced_motion", "colorblind:colorblind",
+        "highContrast:high_contrast", "underlineLinks:underline_links", "chatBg:chat_bg", "focusMode:focus_mode",
+        "messagesOnly:messages_only", "hideNav:hide_ig_nav", "drafts:drafts", "customMenu:custom_menu",
+        "menuItems:menu_items", "videoControls:video_controls", "videoSpeed:video_speed"] {
+        let names = pair.split(":")
+        look.insert(names[0].clone(), a.cfg.get(names[1]) ?? .Null)
+    }
+    if include_image && !a.chat_image.is_empty() && (a.cfg.get("chat_bg") ?? .Null).is_object() {
+        let bg = std.json.decode<Map<str, std.json.Value>>(entry(a, "chat_bg")) ?? Map.new<str, std.json.Value>()
+        let kind = bg.get("kind") ?? .Null
+        if (kind.as_str() ?? "") == "image" {
+            bg.insert("image", .Str { value: "data:image/jpeg;base64,${a.chat_image}" })
+            look.insert("chatBg", std.json.Value.parse(std.json.encode(bg)) ?? .Null)
+        }
+    }
+    let font = match setting(a, "font") {
+        "georgia" => "Georgia,serif"
+        "cascadia" => "Cascadia Code,Consolas,monospace"
+        "bahnschrift" => "Bahnschrift,system-ui,sans-serif"
+        "verdana" => "Verdana,Tahoma,sans-serif"
+        _ => "Segoe UI Variable Text,Segoe UI,system-ui,sans-serif"
+    }
+    look.insert("fontStack", .Str { value: font })
+    let bindings = Map.new<str, str>()
+    let custom = std.json.decode<Map<str, str>>(entry(a, "keys")) ?? Map.new<str, str>()
+    for row in actions(a) {
+        let key = shortcut(custom.get(row[0]) ?? row[2].clone())
+        if !key.is_empty() { bindings.insert(key, row[0].clone()) }
+    }
+    look.insert("keys", std.json.Value.parse(std.json.encode(bindings)) ?? .Null)
+    for theme in list(a, "custom_themes") {
+        if text(theme, "id") != setting(a, "theme") { continue }
+        let colors = std.json.decode<Map<str, std.json.Value>>(json(theme, "colors")) ?? Map.new<str, std.json.Value>()
+        for k in ["id", "mode", "name"] { colors.insert(k.clone(), theme.get(k) ?? .Null) }
+        look.insert("theme", std.json.Value.parse(std.json.encode(colors)) ?? .Null)
+    }
+    std.json.encode(look)
+}
+
+priv fn rebuild_look(mut a: App) {
+    a.sidebar_look = appearance(a, false)
+    a.look = if a.chat_image.is_empty() { a.sidebar_look.clone() } else { appearance(a, true) }
+}
+
+priv fn push_settings(a: App) needs { Win, Com, std.Unsafe } {
+    if !a.views[SETTINGS].ready { return }
+    let cfg = std.json.encode(a.cfg)
+    let defaults = file(a, "defaults.json")
+    let commands = file(a, "actions.json")
+    let profile = quoted(a.profile_id)
+    let privacy = "[{name:'Preferences',path:${quoted(a.config_path)},bytes:${cfg.len()}},{name:'Local files and browser profiles',path:${quoted(a.data)}}]"
+    let s = """
+        (()=>{const cfg=$cfg;
+        settings.state({cfg, defaults:$defaults, builtinThemes:TREO_THEMES, actions:$commands,
+        iconPreview:${quoted(if a.icon_image.is_empty() { "" } else { "data:image/png;base64,${a.icon_image}" })},
+        chatBgImage:${!a.chat_image.is_empty()},chatBgPreview:${quoted(if a.chat_image.is_empty() { "" } else { "data:image/jpeg;base64,${a.chat_image}" })},
+        profiles:[{id:'default',name:'Main account'},...cfg.profiles],activeProfile:$profile,
+        version:'$VERSION',platform:{windows:'Windows',webview2:'Evergreen',arch:'x86_64'},
+        repo:'https://github.com/treojan/Treogram',update:{state:'idle'},privacy:$privacy,
+        sounds:{message:[['soft','Soft'],['warm','Warm'],['bell','Bell'],['none','No sound']],
+        call:[['ring-soft','Soft ring'],['none','No sound']],custom:cfg.custom_sounds},
+        menuItems:[['copy','Copy'],['paste','Paste'],['save','Download'],['copyLink','Copy link'],
+        ['openBrowser','Open in browser'],['bookmark','Bookmark'],['pip','Picture in picture'],
+        ['speed','Playback speed'],['emoji','Emoji'],['reload','Reload']]})})()
+        """
+    eval_js(a, SETTINGS, s)
+}
+
+priv fn refresh_look(mut a: App) needs { Win, Com, std.Unsafe } {
+    rebuild_look(mut a)
+    if !a.smoke { apply_window(mut a) }
+    layout(a)
+    let zoom = std.num.clamp(amount(a, "ui_scale"), 80, 150).to_f64() / 100.0
+    for v in a.views {
+        if v.controller != 0 { let _ = Com.zoom(slot(v.controller, 8), v.controller, zoom) }
+    }
+    let look = a.look.clone()
+    let js = "window.__TREO_LOOK=$look;$RESOLVE_THEME if(window.__treoApply){window.__treoApply(window.__TREO_LOOK)}else{window.__treoSetTheme?.(window.__TREO_LOOK.theme,true)}window.__treoSetHideNav?.(window.__TREO_LOOK.hideNav)"
+    eval_js(a, MAIN, js)
+    eval_js(a, WATCH, js)
+    eval_js(a, POPUP, "document.documentElement.classList.toggle('blood',${blood_active(a)})")
+    push_settings(a)
+}
+
+priv fn render_sidebar(mut a: App) needs { Win, Com, std.Unsafe } {
+    if !a.render || !a.views[SIDE].ready { return }
+    let cfg = std.json.encode(a.cfg)
+    let page = a.page
+    let notes = a.notes
+    let chats = a.chats
+    let activity = std.text.join(a.activity, ",")
+    let look = a.sidebar_look.clone()
+    let count = counts(a.session, a.watcher_logged)
+    let active = quoted(a.profile_id)
+    let badges = std.json.encode(a.pin_unread)
+    let script = """
+        (()=>{const cfg=$cfg,page=$page,unread=$badges;
+        window.__TREO_LOOK=$look;$RESOLVE_THEME
+        treo.render({cfg,page,look:window.__TREO_LOOK,chats:$chats,notes:$notes,activity:[$activity],
+        overlay:${a.overlay},loggedIn:${a.logged},profile:page.profile||'',theme:page.theme||'dark',
+        pins:cfg.pins.map(p=>({...p,unread:unread[p.id]||0})),unread:$count,
+        profiles:cfg.profiles,activeProfile:$active,version:'$VERSION',update:{state:'idle'}});
+        const color=window.__TREO_LOOK.theme?.bg||(page.theme==='light'?'#ffffff':'#101012');
+        if(cfg.titlebar==='theme'&&color!==window.__treoCaption){
+          window.__treoCaption=color;ipc.postMessage(JSON.stringify({t:'themeColor',value:color}));
+        }})()
+        """
+    eval_js(a, SIDE, script)
+    a.render = false
+}
+
+priv fn configure(mut a: App, key: str, value: std.json.Value) needs { Win, Com, std.Unsafe } {
+    let .Some(old) = a.cfg.get_view(key) else { return }
+    if old.kind() != value.kind() || key == "active_profile" || key == "profiles" || key == "schema" { return }
+    if key == "theme" && value.as_str() == .Some("blood") {
+        if !a.blood_available { return }
+        let old_theme = setting(a, "theme")
+        if old_theme != "blood" { set_string(mut a, "blood_previous_theme", old_theme) }
+    }
+    if key == "start_with_windows" && !a.smoke && !startup(value.as_bool() ?? false) {
+        eval_js(a, SETTINGS, "settings.toast('Unable to change Windows startup.','error')")
+        return
+    }
+    if key == "sidebar_mode" { a.overlay = false }
+    if key == "alert_history" && value.as_bool() == .Some(false) { a.activity.clear() }
+    if key == "show_previews" && value.as_bool() == .Some(false) { a.activity.clear() }
+    if key == "sidebar_width" || key == "ui_scale" {
+        let n = value.as_u64() ?? return
+        let safe = if key == "ui_scale" { std.num.clamp(n, 80, 150) } else { std.num.clamp(n, 280, 560) }
+        set(mut a, key, std.json.Value.from_u64(safe))
+    } else { set(mut a, key, value) }
+    if key == "watcher" && !a.smoke {
+        a.watcher_logged = false
+        let web = a.views[WATCH].web
+        if enabled(a, key) {
+            if a.views[WATCH].hwnd == 0 { request_view(mut a, WATCH) }
+            else if web != 0 { let _ = Com.navigate(slot(web, 5), web, wide("$IG$INBOX")) }
+        } else if web != 0 { let _ = Com.navigate(slot(web, 5), web, wide("about:blank")) }
+    }
+    refresh_look(mut a)
+}

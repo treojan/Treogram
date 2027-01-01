@@ -1,0 +1,94 @@
+namespace treogram
+
+// Owned by the desktop event loop. All timestamps are elapsed milliseconds,
+// so wall clock and time zone adjustments cannot trigger duplicate work.
+@repr(C) @derive(Copy)
+pub struct Session {
+    previous: u64
+    inbox_at: u64
+    notes_at: u64
+    main_count: u32
+    watcher_count: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Tasks {
+    refresh_badges: bool
+    refresh_watcher: bool
+}
+
+pub fn tick(mut s: Session, elapsed: u64) -> Tasks {
+    let previous = s.previous
+    s.previous = elapsed
+    // After sleep or a busy event loop, run each missed action at most once.
+    Tasks {
+        refresh_badges: previous / 60000 != elapsed / 60000,
+        refresh_watcher: previous / 2700000 != elapsed / 2700000,
+    }
+}
+
+// Prefer the visible tab for ten seconds. A Notes update must never
+// suppress a fresh conversation list from the background tab or vice versa.
+pub fn accept_snapshot(mut s: Session, elapsed: u64, role: u64, notes: bool) -> bool {
+    let last = if notes { s.notes_at } else { s.inbox_at }
+    if role != MAIN { return last == 0 || (elapsed >= last && elapsed - last >= 10000) }
+    if notes { s.notes_at = std.num.max(elapsed, 1) }
+    else { s.inbox_at = std.num.max(elapsed, 1) }
+    true
+}
+
+pub fn counts(s: Session, watcher_active: bool) -> u32 {
+    if watcher_active { std.num.max(s.main_count, s.watcher_count) }
+    else { s.main_count }
+}
+
+pub fn title_changed(mut s: Session, main: bool, title: [u8]) {
+    let count = unread(title)
+    if main { s.main_count = count }
+    else { s.watcher_count = count }
+}
+
+priv fn start_hidden(args: Vec<str>, minimized: bool) -> bool {
+    if args.contains("--updated") { args.contains("--hidden") } else { !args.contains("--restarted") && minimized }
+}
+
+pub fn sidebar(total: f64, scale: u32, width: u32, compact: bool) -> f64 {
+    let logical = if compact { 72.0 }
+        else { std.num.clamp(width, 280, 560).to_f64() }
+    let wanted = logical * scale.to_f64() / 100.0
+    let limit = total * 0.6
+    if wanted < limit { wanted } else { limit }
+}
+
+priv fn empty_session() -> Session {
+    Session { previous: 0, inbox_at: 0, notes_at: 0, main_count: 0, watcher_count: 0 }
+}
+
+test "startup, sleep and resume coalesce scheduled work" {
+    let s = empty_session()
+    assert !tick(mut s, 30000).refresh_badges
+    let resumed = tick(mut s, 7200000)
+    assert resumed.refresh_badges && resumed.refresh_watcher
+    let next = tick(mut s, 7202000)
+    assert !next.refresh_badges && !next.refresh_watcher
+    assert start_hidden(["--updated", "--hidden"], false)
+    assert !start_hidden(["--restarted"], true)
+}
+
+test "independent freshness for notes and chats and a single unread count" {
+    let s = empty_session()
+    assert accept_snapshot(mut s, 100, MAIN, false)
+    assert accept_snapshot(mut s, 110, WATCH, true)
+    assert !accept_snapshot(mut s, 110, WATCH, false)
+    assert accept_snapshot(mut s, 10100, WATCH, false)
+    title_changed(mut s, true, "(3) Instagram")
+    title_changed(mut s, false, "(5) Instagram")
+    assert counts(s, true) == 5
+    assert counts(s, false) == 3
+}
+
+test "compact and expanded sidebar fit even at high zoom" {
+    assert sidebar(1000.0, 100, 340, true) == 72.0
+    assert sidebar(1000.0, 100, 340, false) == 340.0
+    assert sidebar(600.0, 150, 560, false) == 360.0
+}

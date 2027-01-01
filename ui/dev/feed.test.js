@@ -5,7 +5,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { readState, addRule, signals, castVote, decide, hash, matches, proposed, aiDisclosure } = require("../feed.js");
+const { readState, addRule, signals, castVote, indexVotes, decide, hash, matches, proposed, aiDisclosure } = require("../feed.js");
+
+const fixture = name => fs.readFileSync(path.join(__dirname, "..", name), "utf8")
+  .replace("/*__FEED_POLICY__*/null", JSON.stringify(require("./feed-policy.cjs")));
 
 const post = (id, text, user = "") => ({ id: String(id), text, user, tags: signals(text) });
 test("topic and account rules preserve word boundaries and normalize values", () => {
@@ -52,6 +55,24 @@ test("likes favor matching accounts and topics, dislikes allow occasional except
   castVote(s, source, -1);
   assert.equal(s.votes.length, 0);
   assert.equal(decide(s, source), "");
+});
+
+test("indexed votes preserve recency, whole words, phrase matching and creator priority", () => {
+  const s = readState({ votes: [
+    {id:"a", dir:-1, user:"a", tags:["#clouds","blue sky","旅行"]},
+    {id:"b", dir:1, user:"b", tags:["#rain","sun","sky"]},
+  ], variety:100 });
+  const index = indexVotes(s);
+  const rank = (text, user) => decide(s, post("test", text, user), index);
+  const negative = hash("less:test") % 10 ? "less" : "";
+  assert.equal(rank("clouds sun sun"), negative);
+  assert.equal(rank("clouds sun sky"), "match");
+  assert.equal(rank("rainy sunny"), "");
+  assert.equal(rank("blue sky and clouds"), negative);
+  assert.equal(rank("今日の旅行記"), negative);
+  assert.equal(rank("clouds 今日の旅行記", "b"), "match");
+  assert.equal(rank("rain sun sky", "a"), negative);
+  assert.equal(rank(""), "");
 });
 
 test("hard blocks beat all feedback, and pausing filters restores original content", () => {
@@ -139,7 +160,7 @@ test("offline AI filter handles changing Instagram labels, creator disclosures, 
     '<article id="natural"><a href="/p/CC/">Third</a><span>News about AI</span><span hidden>AI info</span><span role="comment">#aiart</span></article></main>';
   await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.addInitScript({ content: "window.__TREO_ROLE='main';window.__TREO_DEBUG=true;\n" +
-    ["enhance.js", "feed.js"].map(name => fs.readFileSync(path.join(__dirname, "..", name), "utf8")).join("\n") });
+    ["enhance.js", "feed.js"].map(fixture).join("\n") });
   await page.goto("http://127.0.0.1/");
   await page.evaluate(() => window.__treoFeed.open());
   const dialog = page.locator("treo-feed dialog[open]");
@@ -184,7 +205,7 @@ test("offline Instagram fixture covers SPA routes, filtering, downloads, modal r
     '</div></main>';
   await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.addInitScript({ content: "window.__TREO_ROLE='main';window.__TREO_DEBUG=true;window.__treoSavePost=n=>window.saved=n.id;\n" +
-    ["enhance.js", "feed.js", "feed.js"].map(name => fs.readFileSync(path.join(__dirname, "..", name), "utf8")).join("\n") });
+    ["enhance.js", "feed.js", "feed.js"].map(fixture).join("\n") });
   await page.goto("http://127.0.0.1/");
   const card = id => page.locator("#" + id + " treo-feed");
   const control = (scope, name) => scope.getByRole("button", { name, exact: true });

@@ -3,9 +3,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
   pull_request:
-    branches: [main]
+    branches: [main, v2]
 
 permissions:
   contents: read
@@ -20,28 +20,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build
-        run: cargo build -p treogram --locked
-
-      - name: Test
-        # Network tests are #[ignore]d; run them locally with `cargo test -p treogram -- --ignored`.
-        run: cargo test -p treogram --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and check Windows packages
+        shell: pwsh
+        run: ./tools/build.ps1 -Smoke
+      - name: Test browser UI offline
+        shell: pwsh
+        run: |
+          . ./tools/setup-blood.ps1
+          npm install --prefix target/devtools --no-save playwright-core@1.66.1
+          choco install ffmpeg -y --no-progress
+          $env:NODE_PATH = "$PWD\target\devtools\node_modules"
+          node --test ui/dev/blood-theme.test.cjs ui/dev/desktop.test.cjs ui/dev/feed.test.js ui/dev/media.test.cjs ui/dev/notes.test.cjs
 
   linux:
     runs-on: ubuntu-latest
-    container: rust:bookworm
     steps:
       - uses: actions/checkout@v4
-      - name: Install WebKitGTK development files
+      - name: Install Blood and WebKitGTK
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
-      - name: Test
-        run: cargo test -p treogram --locked
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev clang lld
+          curl -fLsS --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          cd "$RUNNER_TEMP"
+          echo "634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab  blood.tar.gz" | sha256sum --check -
+          mkdir -p toolchain
+          tar -xzf blood.tar.gz -C toolchain
+          dirname "$(find "$PWD/toolchain" -type f -name blood -path '*/bin/blood' -print -quit)" >> "$GITHUB_PATH"
       - name: Build and check package size
         run: bash tools/build-linux.sh
       - uses: actions/upload-artifact@v4

@@ -57,6 +57,17 @@ html,body{background:transparent;overflow:hidden;user-select:none;-webkit-font-s
 .card.reduced,.card.reduced *{animation:none!important;transition:none!important}
 .card.reduced .bar{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.bar{display:none}}
+.blood {
+  --card:#1c1016;--line:#703044;--name:#fff4f3;--text:#f2d7db;--sub:#d7abb6;
+  --msg:#ff879d;--heart:#ff5878;--call:#ff998a;--missed:#f6859d;
+}
+.blood .card{background:radial-gradient(ellipse at 0% 110%,#521a2a,transparent 66%),var(--card)}
+.blood .card:hover{background-color:#341923}
+.blood .av{background:linear-gradient(130deg,#d02b4e,#7b0b2e)}
+.blood .dots i{background:#ffa4b6}
+.blood .card.call .av{animation-name:bloodRing}
+@keyframes bloodRing{0%,100%{box-shadow:0 0 0 2px var(--call)}50%{box-shadow:0 0 0 2px var(--call),0 0 0 7px #ff71842e}}
+@media(prefers-reduced-motion:reduce){.card,.card.call .av,.dots i{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>

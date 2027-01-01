@@ -1,0 +1,70 @@
+namespace treogram.feed
+
+// Compile the finite parts of ranking into a small lookup table. The page
+// still owns all captions, creator handles and votes. No per-post IPC.
+@derive(std.Json)
+priv struct Ranking {
+    // Empty means continue to the next stage.
+    always: str
+    reduce_ai: u32
+    neutral: str
+    reduce_unmarked: u32
+}
+
+priv fn ranking(mode: str, disclosed: bool) -> Ranking {
+    let hard = if mode == "human" && disclosed { "ai" }
+        else if mode == "only" && !disclosed { "unmarked" }
+        else { "" }
+    let boost_ai = mode == "more" && disclosed
+    Ranking {
+        always: hard,
+        reduce_ai: if mode == "less" && disclosed { 5 } else { 0 },
+        neutral: if boost_ai { "match" } else { "" },
+        reduce_unmarked: if mode == "more" && !disclosed { 3 } else { 0 },
+    }
+}
+
+@derive(std.Json)
+priv struct FeedPolicy {
+    // Index by (blocked, hidden topic, sponsored, suggested) as four bits.
+    hard: Vec<str>
+    modes: Map<str, Vec<Ranking>>
+    keep_one_in: u32
+    max_tags: u32
+}
+
+priv fn policy() -> FeedPolicy {
+    let hard: Vec<str> = []
+    for flags in 0..16u32 {
+        let reason = if flags & 1 != 0 { "blocked" }
+            else if flags & 2 != 0 { "hide" }
+            else if flags & 4 != 0 { "ad" }
+            else if flags & 8 != 0 { "suggestion" }
+            else { "" }
+        hard.push(reason)
+    }
+    let modes = Map.new<str, Vec<Ranking>>()
+    for mode in ["human", "less", "mixed", "more", "only"] {
+        modes.insert(mode.clone(), [ranking(mode, false), ranking(mode, true)])
+    }
+    FeedPolicy { hard, modes, keep_one_in: 10, max_tags: 5 }
+}
+
+pub fn table() -> str { std.json.encode(policy()) }
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } { std.sys.Stdio.write_out(table())? }
+}
+
+test "hard filters outrank preferences" {
+    let p = policy()
+    assert p.hard[15] == "blocked"
+    assert p.hard[14] == "hide"
+    assert p.hard[12] == "ad"
+    assert p.hard[0] == ""
+    assert ranking("only", false).always == "unmarked"
+    assert ranking("human", true).always == "ai"
+    assert ranking("less", true).reduce_ai == 5
+    assert ranking("more", false).reduce_unmarked == 3
+    assert ranking("more", true).neutral == "match"
+}

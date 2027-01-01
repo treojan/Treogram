@@ -1,0 +1,211 @@
+namespace treogram
+
+// Settings-only, fixed destinations. No browser cookies, automatic redirects,
+// credentials in URLs, raw server errors or response bodies in logs.
+priv extern service Http {
+    fn open(@ptr agent: [u16], access: u32, proxy: u64, bypass: u64, flags: u32) -> u64 = "WinHttpOpen"
+    fn connect(session: u64, @ptr host: [u16], port: u16, reserved: u32) -> u64 = "WinHttpConnect"
+    fn request(conn: u64, @ptr verb: [u16], @ptr path: [u16], ver: u64, referer: u64, accept: u64, flags: u32) -> u64 = "WinHttpOpenRequest"
+    fn timeouts(handle: u64, resolve: i32, connect: i32, send: i32, receive: i32) -> i32 = "WinHttpSetTimeouts"
+    fn option(handle: u64, id: u32, mut value: u32, n: u32) -> i32 = "WinHttpSetOption"
+    fn send(req: u64, @ptr headers: [u16], chars: u32, @ptr body: [u8], len: u32, total: u32, ctx: u64) -> i32 = "WinHttpSendRequest"
+    fn receive(req: u64, reserved: u64) -> i32 = "WinHttpReceiveResponse"
+    fn status(req: u64, info: u32, name: u64, mut value: u32, mut len: u32, idx: u64) -> i32 = "WinHttpQueryHeaders"
+    fn read(req: u64, @ptr mut buf: [u8], cap: u32, mut count: u32) -> i32 = "WinHttpReadData"
+    fn close(handle: u64) -> i32 = "WinHttpCloseHandle"
+}
+
+priv fn request(path: str, token: str, body: str) -> std.json.Value needs { Http } {
+    let meta = !token.is_empty()
+    let session = Http.open(wide("Treogram/$VERSION"), 1, 0, 0, 0)
+    if session == 0 { return .Null }
+    defer { let _ = Http.close(session) }
+    let _ = Http.timeouts(session, 5000, 5000, 10000, if meta { 20000 } else { 120000 })
+    let host = if meta { "graph.instagram.com" } else { "127.0.0.1" }
+    let conn = Http.connect(session, wide(host), if meta { 443 } else { 11434 }, 0)
+    if conn == 0 { return .Null }
+    defer { let _ = Http.close(conn) }
+    let verb = if body.is_empty() { "GET" } else { "POST" }
+    let req = Http.request(conn, wide(verb), wide(path), 0, 0, 0, if meta { 0x00800000 } else { 0 })
+    if req == 0 { return .Null }
+    defer { let _ = Http.close(req) }
+    let never: u32 = 0
+    if Http.option(req, 88, mut never, 4) == 0 { return .Null }
+    let headers = if meta { "Authorization: Bearer $token\r\n" } else { "Content-Type: application/json\r\n" }
+    let length = body.len().to_u32()
+    if Http.send(req, wide(headers), headers.len().to_u32(), body, length, length, 0) == 0 ||
+        Http.receive(req, 0) == 0 { return .Null }
+    let code: u32 = 0
+    let size: u32 = 4
+    if Http.status(req, 0x20000013, 0, mut code, mut size, 0) == 0 || code != 200 { return .Null }
+    let buffer = Vec.filled<u8>(16384, 0)
+    let data = std.bytes.Bytes.with_capacity(16384)
+    while data.len() <= 1048576 {
+        let read: u32 = 0
+        if Http.read(req, mut buffer, 16384, mut read) == 0 { return .Null }
+        if read == 0 {
+            let raw = std.text.from_utf8_slice(data.view_of()) ?? return .Null
+            return std.json.Value.parse(raw) ?? .Null
+        }
+        data.push_bytes(buffer[0..read.to_u64()])
+    }
+    .Null
+}
+
+priv fn limited(s: str, max: u64) -> str {
+    let n: u64 = 0
+    for i in 0..s.len() {
+        if s.byte(i) & 192 != 128 {
+            if n == max { return s[0..i].clone() }
+            n += 1
+        }
+    }
+    s.clone()
+}
+
+priv fn media_preview(account: std.json.Value, media: std.json.Value) -> str {
+    let rows = std.json.decode<Vec<std.json.Value>>(json(media, "data")) ?? return ""
+    let posts: Vec<str> = []
+    for i in 0..std.num.min(12, rows.len()) {
+        let p = rows[i]
+        let link = text(p, "permalink")
+        let path = ""
+        if link.starts_with(IG) && link.len() <= IG.len()+120 {
+            let candidate = link[IG.len()..link.len()]
+            if valid_path(candidate) && !candidate.contains("?") &&
+                (candidate.starts_with("/p/") || candidate.starts_with("/reel/") || candidate.starts_with("/tv/")) {
+                path = candidate.clone()
+            }
+        }
+        let kind = quoted(limited(text(p, "media_type"), 24))
+        let date = quoted(limited(text(p, "timestamp"), 10))
+        let caption = quoted(limited(text(p, "caption"), 2200))
+        posts.push("{path:${quoted(path)},kind:$kind,date:$date,caption:$caption}")
+    }
+    "{username:${quoted(limited(text(account,"username"),40))},count:${number(account,"media_count")},posts:[${std.text.join(posts,",")}]}"
+}
+
+priv fn recent_media(token: str) -> str needs { Http } {
+    if token.len() < 10 || token.len() > 4096 { return "" }
+    for c in std.bytes.of_str(token) { if c < 33 || c > 126 { return "" } }
+    let response = request("/v27.0/me?fields=user_id,username,media_count", token, "")
+    let accounts = std.json.decode<Vec<std.json.Value>>(json(response,"data")) ?? []
+    let account = if accounts.is_empty() { response.clone() } else { accounts[0].clone() }
+    let id = text(account, "user_id")
+    if id.is_empty() { id = json(account, "user_id") }
+    if id.is_empty() || id.len() > 32 { return "" }
+    for c in std.bytes.of_str(id) { if c < '0' || c > '9' { return "" } }
+    media_preview(account, request("/v27.0/$id/media?fields=media_type,caption,permalink,timestamp&limit=12", token, ""))
+}
+
+priv fn topics(output: str) -> str {
+    let data = std.json.Value.parse(output) ?? return ""
+    let lists = Map.new<str, Vec<str>>()
+    let count: u64 = 0
+    for key in ["more", "less", "hide"] {
+        let list = std.json.decode<Vec<str>>(json(data, key)) ?? return ""
+        let clean: Vec<str> = []
+        for raw in list {
+            let word = raw.trim()
+            if word.is_empty() || word.len() > 96 || word.starts_with("@") || clean.contains(word) { continue }
+            clean.push(word.clone())
+            count += 1
+            if clean.len() == 12 { break }
+        }
+        lists.insert(key.clone(), move clean)
+    }
+    if count == 0 { return "" }
+    std.json.encode(lists)
+}
+
+priv fn integration(v: std.json.Value) -> str needs { Http } {
+    let op = text(v, "op")
+    if op == "meta" { return recent_media(text(v, "token").trim()) }
+    if op != "models" && op != "caption" && op != "curate" && op != "note" { return "" }
+    let tags = request("/api/tags", "", "")
+    let rows = std.json.decode<Vec<std.json.Value>>(json(tags, "models")) ?? return ""
+    let models: Vec<str> = []
+    for row in rows {
+        let name = text(row, "name")
+        if !name.is_empty() && name.len() <= 256 && !models.contains(name) { models.push(name.clone()) }
+    }
+    if models.is_empty() { return "" }
+    if op == "models" { return std.json.encode(models) }
+    let model = text(v, "model")
+    let input = text(v, "input").trim()
+    if input.is_empty() || limited(input, 2400) != input || !models.contains(model) { return "" }
+    let task = match op {
+        "curate" => "Return JSON with keys more, less, hide. Each is an array of up to 12 short caption keywords for the user's preferences. Hide only when explicitly requested. No usernames."
+        "note" => "Write one Instagram Note under 60 characters in the user's language. Return only the Note."
+        _ => "Write one short Instagram caption in the user's language. Preserve facts. Return only the caption."
+    }
+    let format = if op == "curate" { "'format':'json'," } else { "" }
+    let head = "{'stream':false,'options':{'num_predict':512},$format'model':".replace("'", "\"")
+    let body = "$head${quoted(model)},\"messages\":[{\"role\":\"system\",\"content\":${quoted(task)}},{\"role\":\"user\",\"content\":${quoted(input)}}]}"
+    let result = request("/api/chat", "", body)
+    let content = text(result.get("message") ?? return "", "content").trim()
+    if content.is_empty() { return "" }
+    if op == "curate" { return topics(content) }
+    quoted(limited(content, if op == "note" { 60 } else { 2200 }))
+}
+
+priv struct Job { hwnd: u64, input: str, reply: str = "" }
+
+@target(os = "windows") @c_fn("treo_worker")
+priv fn run_job(id: u64) -> u32 {
+    provide { Win, Http } {
+        let input = std.hot.try_with_box_mut<Job, str>(id) { mut job =>
+            std.mem.replace(mut job.input, "")
+        } ?? return 1
+        let v = std.json.Value.parse(input) ?? .Null
+        let op = text(v, "op")
+        let data = if op == "offline-test" { topics("{\"more\":[\"art\"],\"less\":[],\"hide\":[]}") }
+            else { integration(v) }
+        let error = if op == "meta" { "Could not load posts. Check your connection and Instagram access token." }
+            else { "Check that Ollama is running and a local model is installed, then retry." }
+        let result = if data.is_empty() { "error:${quoted(error)}" } else { "data:$data" }
+        let hwnd = std.hot.try_with_box_mut<Job, u64>(id) { mut job =>
+            job.reply = "{op:${quoted(op)},$result}"
+            job.hwnd
+        } ?? return 1
+        let _ = Win.post(hwnd, WAKE, 0, 0)
+        0
+    }
+}
+
+priv fn start_job(mut a: App, v: std.json.Value) needs { Win, Com, std.Unsafe } {
+    if a.worker != 0 { return }
+    let input = if a.smoke { "{\"op\":\"offline-test\"}" } else { v.encode() }
+    let job = Job { hwnd: a.views[MAIN].hwnd, input }
+    if std.hot.try_box_new_shared(move job) is .Ok(id) {
+        let handle = Win.thread(0, 0, Win.worker_addr().raw(), id, 0, 0)
+        if handle != 0 {
+            a.worker = id
+            let _ = Win.close(handle)
+            return
+        }
+        let _ = std.hot.try_box_drop<Job>(id)
+    }
+    eval_js(a, SETTINGS, "settings.result({error:'Could not start worker.'})")
+}
+
+priv fn finish_job(mut a: App) needs { Win, Com, std.Unsafe } {
+    if a.worker == 0 { return }
+    let result = std.hot.try_with_box_mut<Job, str>(a.worker) { mut job =>
+        std.mem.replace(mut job.reply, "")
+    } ?? return
+    if result.is_empty() { return }
+    let _ = std.hot.try_box_drop<Job>(a.worker)
+    a.worker = 0
+    if a.smoke { a.worker_verified = result.contains("art"); return }
+    eval_js(a, SETTINGS, "settings.result($result)")
+}
+
+test "tool responses omit paging tokens, foreign links and invalid topics" {
+    let account = std.json.Value.parse("{\"username\":\"local\"}") ?? .Null
+    let media = std.json.Value.parse("{\"paging\":\"secret\",\"data\":[{\"permalink\":\"https://other.invalid/p/1/\"}]}") ?? .Null
+    let view = media_preview(account, media)
+    assert !view.contains("secret") && !view.contains("other.invalid")
+    assert topics("{\"more\":[\"@user\"],\"less\":[],\"hide\":[]}").is_empty()
+    assert limited("abc🌱d", 4) == "abc🌱"
+}

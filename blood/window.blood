@@ -1,0 +1,77 @@
+namespace treogram
+
+// The base interfaces exist on every supported Runtime. Query newer
+// interfaces at runtime and release each temporary reference on the STA.
+priv fn query(obj: u64, iid: [u64]) -> u64 needs { Com, std.Unsafe } {
+    if obj == 0 { return 0 }
+    let out: u64 = 0
+    if Com.query(slot(obj, 0), obj, iid, mut out) < 0 { return 0 }
+    out
+}
+
+priv fn memory_target(mut a: App, low: bool) needs { Com, std.Unsafe } {
+    a.low_memory = low
+    for view in a.views {
+        let core = query(view.web, [0x437f79b06921f954, 0x687c891158c897a9])
+        if core != 0 {
+            let _ = Com.flag(slot(core, 120), core, if low { 1 } else { 0 })
+            let _ = Com.simple(slot(core, 2), core)
+        }
+    }
+}
+
+priv fn clear_profile(a: App) -> bool needs { Com, std.Unsafe } {
+    let core = query(a.views[MAIN].web, [0x4983667ef75f09a8, 0x845e313f77c8d688])
+    if core == 0 { return false }
+    defer { let _ = Com.simple(slot(core, 2), core) }
+    let profile: u64 = 0
+    if Com.result(slot(core, 105), core, mut profile) < 0 || profile == 0 { return false }
+    defer { let _ = Com.simple(slot(profile, 2), profile) }
+    let api = query(profile, [0x43445eaefa740d4b, 0x97539231be74ada8])
+    if api == 0 { return false }
+    defer { let _ = Com.simple(slot(api, 2), api) }
+    Com.clear(slot(api, 12), api, a.views[MAIN].handlers[CLEARED]) >= 0
+}
+
+priv fn remember_window(mut a: App) needs { Win } {
+    let hwnd = a.views[MAIN].hwnd
+    if !enabled(a, "remember_window") || Win.iconic(hwnd) != 0 { return }
+    let r = Rect {}
+    if Win.window_rect(hwnd, mut r) == 0 { return }
+    if Win.maximized(hwnd) != 0 || r.left < 0 || r.top < 0 { return }
+    let box: Vec<i32> = [r.left, r.top, r.right - r.left, r.bottom - r.top]
+    set(mut a, "window_bounds", std.json.Value.parse(std.json.encode(box)) ?? return)
+}
+
+priv fn restore_window(a: App) needs { Win } {
+    if !enabled(a, "remember_window") { return }
+    let r = std.json.decode<Vec<i32>>(entry(a, "window_bounds")) ?? return
+    if r.len() != 4 || r[0] < 0 || r[1] < 0 || r[2] < 480 || r[3] < 360 ||
+        r[0] > Win.size(0)-r[2] || r[1] > Win.size(1)-r[3] { return }
+    let _ = Win.move_window(a.views[MAIN].hwnd, r[0], r[1], r[2], r[3], 0)
+}
+
+priv fn apply_window(mut a: App) needs { Win } {
+    let hwnd = a.views[MAIN].hwnd
+    let custom = setting(a, "app_icon") == "custom"
+    if custom && a.icon == 0 && !a.icon_image.is_empty() {
+        let png = std.enc.base64_decode_vec(a.icon_image, .Standard) ?? []
+        if !png.is_empty() { a.icon = Win.png_icon(png, png.len().to_u32(), 1, 196608, 64, 64, 0) }
+    }
+    let icon = if custom && a.icon != 0 { a.icon } else { Win.icon(Win.module(0), 1) }
+    let _ = Win.send(hwnd, 128, 0, icon)
+    let _ = Win.send(hwnd, 128, 1, icon)
+    let mode = setting(a, "titlebar")
+    let value = if mode == "theme" { a.theme_color.clone() } else { setting(a, "titlebar_color") }
+    let color: u32 = 0xffffffff
+    if mode != "system" && valid_color(value) {
+        color = 0
+        for i in 0..6u64 {
+            let c = value.byte(i+1)
+            let n = if c <= '9' { c - '0' } else { (c | 32) - 87 }
+            let shift = (i/2*8 + (1-i%2)*4).to_u32()
+            color |= n.to_u32() << shift
+        }
+    }
+    let _ = Win.caption(hwnd, 35, mut color, 4)
+}

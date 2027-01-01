@@ -1,0 +1,102 @@
+namespace treogram
+
+// One per window. Both Instagram renderers report to this same timeline.
+// Keep the normalized previews only for the duplicate window.
+priv struct Recent {
+    kind: str
+    name: str
+    body: str
+    at: u64
+}
+
+priv struct Inbox {
+    recent: Vec<Recent>
+}
+
+priv fn normalized(raw: [u8]) -> str {
+    let text = std.text.from_utf8_slice(raw) ?? ""
+    std.text.lower(std.text.join(text.split_whitespace(), " "))
+}
+
+priv fn preview_kind(name: str, body: str) -> u32 {
+    match name {
+        "active" | "active now" | "typing" | "seen" | "delivered" | "sent" | "opened" => return 2
+        _ => {}
+    }
+    if name.starts_with("active ") && (name.ends_with(" ago") ||
+        name.ends_with("today") || name.ends_with("yesterday")) { return 2 }
+
+    let end = body.len()
+    while end > 0 {
+        if body.byte(end - 1) == '.' || body.byte(end - 1) == ' ' { end -= 1 }
+        else if end >= 3 && std.bytes.ends_with(body[0..end], "…") { end -= 3 }
+        else { break }
+    }
+    let text = body[0..end]
+    if text == "typing" || text.ends_with(" is typing") || text.ends_with(" are typing") ||
+        (text.ends_with(" typing") && text.starts_with(name)) { return 3 }
+    if text.starts_with("you:") || text.starts_with("you sent") ||
+        text.starts_with("you replied") || text.starts_with("you reacted") ||
+        text.starts_with("you liked") || text.starts_with("you unsent") { return 4 }
+    1
+}
+
+priv fn clipped(short: str, full: str) -> bool {
+    short.len() > 3 && short.ends_with("…") && full.starts_with(short[0..short.len() - 3])
+}
+
+priv fn same_event(old: Recent, kind: str, name: str, body: str) -> bool {
+    if old.kind != kind { return false }
+    if kind == "call" { return old.name == name || old.name == "someone" || name == "someone" }
+    old.name == name && (old.body == body || (body.len() > 3 && old.body.len() > 3 &&
+        (clipped(old.body, body) || clipped(body, old.body))))
+}
+
+priv fn expire(mut inbox: Inbox, now: u64) {
+    inbox.recent.retain { r =>
+        let ttl: u64 = if r.kind == "call" { 60000 } else { 30000 }
+        now >= r.at && now - r.at < ttl
+    }
+}
+
+// 1 = new, 2..4 = non-message, 5 = generic count change, 6 = duplicate.
+// Zero is reserved for an unavailable engine, never a notification.
+priv fn receive(mut inbox: Inbox, now: u64, kind: str, name: str, body: str, generic: bool) -> u32 {
+    expire(mut inbox, now)
+    if kind == "message" && !generic {
+        let result = preview_kind(name, body)
+        if result != 1 { return result }
+    }
+    for r in inbox.recent {
+        if generic && r.kind == "message" && now - r.at < 10000 { return 5 }
+        if same_event(r, kind, name, body) { return 6 }
+    }
+    if inbox.recent.len() >= 256 { let _ = inbox.recent.remove(0) ?? return 0 }
+    inbox.recent.push(Recent { kind: kind.clone(), name: name.clone(), body: body.clone(), at: now })
+    1
+}
+
+test "only actual texts count" {
+    assert preview_kind("active 2m ago", "hey") == 2
+    assert preview_kind("alex", "alex is typing…") == 3
+    assert preview_kind("alex", "you: hi") == 4
+    assert preview_kind("alex", "i'm typing a reply") == 1
+    assert preview_kind("alex", "🎉…") == 1
+}
+
+test "two renderers and a generic badge report one event" {
+    let inbox = Inbox { recent: [] }
+    assert receive(mut inbox, 0, "message", "alex", "hi there", false) == 1
+    assert receive(mut inbox, 1, "message", "alex", "hi…", false) == 6
+    assert receive(mut inbox, 2, "message", "alex", "hi there again", false) == 1
+    assert receive(mut inbox, 3, "message", "erin", "hi there", false) == 1
+    assert receive(mut inbox, 4, "message", "someone", "", true) == 5
+    assert receive(mut inbox, 30000, "message", "alex", "hi there", false) == 1
+}
+
+test "calls use a longer window and allow an unknown caller" {
+    let inbox = Inbox { recent: [] }
+    assert receive(mut inbox, 0, "call", "someone", "", false) == 1
+    assert receive(mut inbox, 59999, "call", "dev", "", false) == 6
+    assert receive(mut inbox, 60000, "call", "dev", "", false) == 1
+}

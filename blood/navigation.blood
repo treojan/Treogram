@@ -1,0 +1,85 @@
+namespace treogram
+
+// The webview parses the URI. Only the host, without credentials or port,
+// crosses this boundary. 0 = external, 1 = Instagram, 2 = sign-in/CDN.
+priv fn under(host: [u8], domain: str) -> bool {
+    if host.len() < domain.len() { return false }
+    let start = host.len() - domain.len()
+    (start == 0 || host[start - 1] == '.') &&
+        std.bytes.eq_ignore_ascii_case(host, start, host.len(), domain)
+}
+
+priv fn host_kind(host: [u8]) -> u32 {
+    if std.bytes.eq_ignore_ascii_case(host, 0, host.len(), "l.instagram.com") { return 0 }
+    if under(host, "instagram.com") { return 1 }
+    if under(host, "facebook.com") || under(host, "fbcdn.net") ||
+        under(host, "cdninstagram.com") || under(host, "meta.com") { return 2 }
+    0
+}
+
+pub fn valid_path(path: [u8]) -> bool {
+    if path.len() == 0 || path.len() >= 300 || path[0] != '/' { return false }
+    if path.len() > 1 && path[1] == '/' { return false }
+    for c in path {
+        if !std.text.is_ascii_alnum(c) && !std.bytes.find_byte_opt("/-_.~?=&%+", c).is_some() {
+            return false
+        }
+    }
+    true
+}
+
+// Return the byte length of the thread id. A phone handoff must point to
+// exactly one conversation. Never include a message id, query or fragment.
+pub fn thread_length(path: [u8], phone: bool) -> u32 {
+    let prefix = "/direct/t/"
+    if !std.bytes.starts_with(path, prefix) { return 0 }
+    let end = std.bytes.find_byte3(path, prefix.len(), path.len(), '/', '?', '#')
+    let size = end - prefix.len()
+    if size == 0 || size > std.u32.MAX.to_u64() { return 0 }
+    for i in prefix.len()..end {
+        if !std.text.is_ascii_alnum(path[i]) && path[i] != '_' { return 0 }
+    }
+    if phone {
+        if size > 128 { return 0 }
+        for i in end..path.len() {
+            if path[i] == '?' || path[i] == '#' { break }
+            if path[i] != '/' { return 0 }
+        }
+    }
+    size.to_u32()
+}
+
+priv fn unread(title: [u8]) -> u32 {
+    if title.len() < 3 || title[0] != '(' { return 0 }
+    let end = std.bytes.find_byte(title, 1, title.len(), ')')
+    if end == title.len() { return 0 }
+    let number = std.bytes.trim_ascii(title[1..end])
+    if number.len() > 10 { return 0 }
+    std.num.parse_u32(std.text.from_utf8_slice(number) ?? "") ?? 0
+}
+
+test "login hosts are separate from Instagram and external links" {
+    assert host_kind("WWW.Instagram.COM") == 1
+    assert host_kind("m.facebook.com") == 2
+    assert host_kind("L.INSTAGRAM.COM") == 0
+    assert host_kind("notinstagram.com") == 0
+    assert host_kind("instagram.com.example") == 0
+}
+
+test "local navigation and handoff" {
+    assert valid_path("/explore/search/keyword/?q=cats+%26+dogs")
+    assert !valid_path("//example.org")
+    assert !valid_path("/\\example.org")
+    assert !valid_path("")
+    assert thread_length("/direct/t/A_123/?q=secret", true) == 5
+    assert thread_length("/direct/t/12/item/34", false) == 2
+    assert thread_length("/direct/t/12/item/34", true) == 0
+    assert thread_length("/direct/t/../", true) == 0
+}
+
+test "unread badges ignore malformed titles" {
+    assert unread("( 17 ) Instagram") == 17
+    assert unread("(4") == 0
+    assert unread("(4294967296) Messages") == 0
+    assert unread("Instagram") == 0
+}

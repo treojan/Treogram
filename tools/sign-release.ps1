@@ -9,7 +9,7 @@
     2. copies the release files to dist\release\,
     3. writes update-manifest.json and signs it with the Ed25519 release key
        (openssl pkeyutl -sign -rawin, OpenSSL 3 from Git for Windows),
-    4. verifies the signature against the public key compiled into the app (src\updater.rs),
+    4. verifies the signature against the pinned release key,
     5. writes SHA256SUMS.txt and prints the commands to publish.
   The private key never leaves your machine and is never copied anywhere.
 
@@ -26,10 +26,10 @@ param(
   [string]$Dist,
   # Where the release files go.
   [string]$OutDir,
-  # Version to release; defaults to [workspace.package] version in Cargo.toml.
+  # Version to release; defaults to version in blood/package.blood.
   [string]$Version,
   # Raw 32-byte public key (hex) the signature must verify against; defaults to the
-  # key embedded in src\updater.rs. Only override this to test the script with a throwaway key.
+  # key in tools\release-public-key.hex. Only override this to test the script with a throwaway key.
   [string]$PublicKeyHex,
   # Windows build the release needs at minimum (1809 = 17763, WebView2's floor).
   [int]$MinWindowsBuild = 17763,
@@ -47,8 +47,8 @@ function Fail([string]$msg) { Write-Host "`n$msg" -ForegroundColor Red; exit 1 }
 
 # ── version
 if (-not $Version) {
-  $toml = Get-Content (Join-Path $root 'Cargo.toml') -Raw
-  if ($toml -notmatch '(?ms)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"') { Fail 'Cargo.toml has no [workspace.package] version.' }
+  $package = Get-Content (Join-Path $root 'blood/package.blood') -Raw
+  if ($package -notmatch 'version:\s*"([^"]+)"') { Fail 'blood/package.blood has no version.' }
   $Version = $Matches[1]
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { Fail "'$Version' is not a version like 1.2.3 or 1.2.3-beta.1." }
@@ -76,7 +76,7 @@ if (-not $SkipSelfTest) {
   try {
     $p = Start-Process $exeIn -ArgumentList '--treogram-self-test' -WindowStyle Hidden -PassThru -RedirectStandardOutput $outFile
     $null = $p.Handle
-    if (-not $p.WaitForExit(30000)) { $p.Kill(); Fail 'Self-test hung. Is updater::handle_cli() the first thing main() calls?' }
+    if (-not $p.WaitForExit(30000)) { $p.Kill(); Fail 'Self-test timed out.' }
     $line = "$(Get-Content $outFile -Raw)".Trim()
   } finally {
     Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
@@ -115,9 +115,8 @@ if ((Get-Item $sigPath).Length -ne 64) { Fail 'The signature is not 64 bytes; is
 
 # ── verify against the key the app trusts
 if (-not $PublicKeyHex) {
-  $src = Get-Content (Join-Path $root 'src\updater.rs') -Raw
-  if ($src -notmatch 'const PUBLIC_KEY: \[u8; 32\] = hex32\("([0-9a-fA-F]{64})"\)') { Fail 'PUBLIC_KEY not found in src\updater.rs.' }
-  $PublicKeyHex = $Matches[1]
+  $PublicKeyHex = (Get-Content (Join-Path $PSScriptRoot 'release-public-key.hex') -Raw).Trim()
+  if ($PublicKeyHex -notmatch '^[0-9a-fA-F]{64}$') { Fail 'Invalid release public key.' }
 }
 $prefix = [byte[]](0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00)
 $raw = [byte[]](0..31 | ForEach-Object { [Convert]::ToByte($PublicKeyHex.Substring($_ * 2, 2), 16) })
@@ -149,7 +148,7 @@ Get-Content (Join-Path $OutDir 'update-manifest.json') | Write-Host -ForegroundC
 Write-Host @"
 
 Next steps:
-  1. Make sure Cargo.toml's version ($Version) is committed and tagged:
+  1. Make sure blood/package.blood's version ($Version) is committed and tagged:
        git tag $tag
        git push origin $tag
      (Pushing the tag also starts the Release workflow. To publish these files by hand

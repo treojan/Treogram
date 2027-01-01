@@ -1,0 +1,81 @@
+namespace treogram
+
+priv fn read_image(path: str) -> str needs { std.sys.Fs } {
+    let image = std.sys.Fs.read(path) ?? return ""
+    if image.len() > 4194304 { return "" }
+    std.enc.base64_str(image, .Standard)
+}
+
+priv fn load_media(mut a: App) needs { std.sys.Fs } {
+    a.icon_image = read_image(std.path.join(a.data, "custom-icon.png"))
+    a.chat_image = read_image(std.path.join(a.data, "chat-bg.jpg"))
+    let folder = std.path.join(a.data, "sounds")
+    std.sys.Fs.make_dir_all(folder) ?? return
+    for id in ["bell", "blood-drop", "blood-pulse", "blood-echo"] {
+        if id != "bell" && !a.blood_available { continue }
+        let name = if id == "bell" { "pleasing-bell" } else { id.clone() }
+        let path = std.path.join(folder, "$name.wav")
+        if std.sys.Fs.exists(path) ?? false { continue }
+        let encoded = file(a, id)
+        let bytes = std.enc.base64_decode_vec(encoded, .Standard) ?? continue
+        std.sys.Fs.write_atomic(path, bytes) ?? continue
+    }
+}
+
+priv fn media_action(mut a: App, action: str, v: std.json.Value) -> bool needs { Win, std.sys.Fs } {
+    if action == "resetIcon" {
+        set_string(mut a, "app_icon", "default")
+        return true
+    }
+    if action == "deleteSound" {
+        let id = text(v, "id")
+        if !valid_id(id) || !id.starts_with("custom-") { return false }
+        let sounds = list(a, "custom_sounds")
+        sounds.retain { row => text(row, "id") != id }
+        put_list(mut a, "custom_sounds", sounds)
+        for k in ["sound_call", "sound_missed", "sound_message", "sound_priority"] {
+            if setting(a, k) == id { set_string(mut a, k, if k == "sound_call" { "ring-soft" } else { "soft" }) }
+        }
+        let _ = Win.delete(wide(std.path.join(a.data, "sounds/custom/$id.wav")))
+        return true
+    }
+    let key = match action { "importIcon" => "png", "importSound" => "wav", _ => "jpeg" }
+    let data = text(v, key)
+    if data.len() > 5592408 { return false }
+    let raw = std.enc.base64_decode_vec(data, .Standard) ?? return false
+    if raw.len() < 16 { return false }
+    if key == "wav" {
+        if raw.len() < 44 || !std.bytes.starts_with(raw, "RIFF") || !std.bytes.eq(raw[8..12], "WAVE") { return false }
+        let sounds = list(a, "custom_sounds")
+        if sounds.len() >= 40 { return false }
+        let dir = std.path.join(a.data, "sounds/custom")
+        let id = "custom-${Win.ticks()}"
+        std.sys.Fs.make_dir_all(dir) ?? return false
+        std.sys.Fs.write_atomic(std.path.join(dir, "$id.wav"), raw) ?? return false
+        let name = limited(text(v, "name"), 64)
+        sounds.push(std.json.Value.parse("{\"id\":\"$id\",\"name\":${quoted(name)}}") ?? return false)
+        put_list(mut a, "custom_sounds", sounds)
+    } else if key == "jpeg" {
+        if raw[0] != 255 || raw[1] != 216 { return false }
+        std.sys.Fs.write_atomic(std.path.join(a.data, "chat-bg.jpg"), raw) ?? return false
+        a.chat_image = data.clone()
+        let current = a.cfg.get("chat_bg") ?? .Null
+        let dim = std.num.min(number(current, "dim"), 80)
+        set(mut a, "chat_bg", std.json.Value.parse("{\"kind\":\"image\",\"value\":\"\",\"dim\":$dim}") ?? return false)
+    } else {
+        if raw[0] != 137 || !std.bytes.eq(raw[1..4], "PNG") { return false }
+        std.sys.Fs.write_atomic(std.path.join(a.data, "custom-icon.png"), raw) ?? return false
+        a.icon_image = data.clone()
+        if a.icon != 0 { let _ = Win.destroy_icon(a.icon); a.icon = 0 }
+        set_string(mut a, "app_icon", "custom")
+    }
+    true
+}
+
+priv fn stats(a: App) needs { Win, Com, std.Unsafe } {
+    let counters = Vec.filled<u64>(10, 0)
+    counters[0] = 80
+    let _ = Win.memory(Win.process(), mut counters, 80)
+    let used = counters[2].to_f64() / 1048576.0
+    eval_js(a, SETTINGS, "settings.patch({stats:{app:$used,uptime:${elapsed(a) / 1000},gpu:${a.gpu},watcher:${enabled(a, "watcher")}}})")
+}

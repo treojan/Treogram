@@ -7,16 +7,21 @@ if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
     exit 1
 fi
 
-target_dir="${CARGO_TARGET_DIR:-target}"
 archive=dist/treogram-linux-x86_64.tar.gz
 size_limit=20000000
-cargo build --locked --profile dist -p treogram --target-dir "$target_dir"
-"$target_dir/dist/treogram" --treogram-self-test
+mkdir -p dist target/dist
+export BLOOD_CPU=generic
+(
+    cd blood
+    blood build treogram.linux.main --release -o ../target/dist/treogram-core
+    ../target/dist/treogram-core --bundle ../target/dist/treogram
+)
+chmod +x target/dist/treogram
+target/dist/treogram --treogram-self-test
 
-mkdir -p dist
 temporary_archive=$(mktemp "$archive.XXXXXX")
 trap 'rm -f -- "$temporary_archive"' EXIT
-tar -czf "$temporary_archive" -C "$target_dir/dist" treogram
+tar -czf "$temporary_archive" -C target/dist treogram
 size=$(stat -c '%s' "$temporary_archive")
 if (( size > size_limit )); then
     printf 'Linux archive is %s bytes, above the %s-byte limit.\n' "$size" "$size_limit" >&2

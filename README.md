@@ -1,8 +1,18 @@
 # Treogram
 
-A customizable Windows desktop app for Instagram. Browse a filtered feed, read messages, manage alerts, save media and draft Notes from one sidebar.
+An Instagram desktop app written in [Blood](https://github.com/anomalyco/blood). Browse a filtered feed, read messages, manage alerts, save media and draft Notes from one sidebar.
 
 Treogram displays Instagram's website in WebView2. Sign-in happens on Instagram and each Treogram account uses a separate WebView2 profile. Instagram controls which messaging, voice, profile editing, posting and Stories controls are available to each account on the web.
+
+## January 2027 · Blood edition
+
+[Read the announcement and download the Windows preview](https://github.com/treojan/Treogram/releases/tag/blood-0.2.0-preview.1)
+
+Choose **Try Blood** in the sidebar or **Settings → Themes → Use Blood**. The January edition pairs a black cherry palette with three optional alert sounds. Preview **Drop**, **Pulse** and **Echo** before you apply the theme. To keep your usual sounds, turn off **Blood alert sounds** in **Settings → Sounds**. Dismiss the sidebar notice with **×** at any time.
+
+Blood is available through January 31, 2027 UTC. At midnight UTC on February 1, Treogram restores the previous theme if Blood is active. Your regular sound choices stay saved.
+
+![Blood theme and sound previews in Treogram Settings](docs/blood-january.png)
 
 ## Start here
 
@@ -49,11 +59,11 @@ Each export supports up to 20 loaded items and 128 MiB of source media. Streamin
 - Native pop-ups for messages, calls and missed calls, plus typing bubbles. The notification center shows up to 50 alerts from this session, filterable by calls and hearted people. Turn off message text or history in **Settings → Notifications**.
 - A hidden "watcher" tab keeps alerts working while you browse Reels or the app sits in the tray.
 - "Hearts" for people who always get through. Do not disturb, quiet hours, muted chats and muted keywords.
-- Choose from 15 message effects and eight call alerts, including Wood tap, Paper flick, Halo, Orbit and Knock. Texts, hearted texts, incoming calls and missed calls have independent settings.
+- Give messages, hearted texts, calls and missed calls different sounds. Choose a Windows sound, Bell or your own audio.
 - Pinned chats with unread badges, and drafts that are kept per chat.
 
 **Navigation**
-- `Ctrl+K` command palette for pages, chats, bookmarks, commands, themes and accounts. It also searches Instagram.
+- `Ctrl+K` command palette for pages, chats, bookmarks, commands and shortcuts. It also searches Instagram.
 - Customizable keyboard shortcuts for every action.
 - Treogram bookmarks and collections, saved locally.
 - A resizable sidebar for pinned chats and conversations. Find bookmarks and page shortcuts with **Search or jump**.
@@ -69,19 +79,13 @@ Each export supports up to 20 loaded items and 128 MiB of source media. Streamin
 - Seek, adjust volume and speed, loop, go full screen or use picture-in-picture. Use `M` to mute and `F` for full screen on the active video.
 
 **Privacy and performance**
-- A privacy dashboard shows what is stored on this PC, with buttons to clear each item.
-- Backup and restore of settings, themes and sounds. Backups never include your sign-in.
+- Open your local data and settings folders or clear the active account’s browser data in **Settings → Privacy**.
+- Export and restore preferences, bookmarks and themes in JSON. Media files and browser profiles stay on this PC.
 - Multiple Instagram accounts with separate sign-ins. Switching accounts reopens Treogram using the selected browser profile.
-- Hardware-acceleration toggle, reduced motion and live memory/CPU stats. Memory is trimmed while the app is in the tray.
+- Hardware-acceleration toggle, reduced motion and live app memory and uptime. WebView2 can lower its memory target while the app is in the tray.
 
 **Accessibility**
 - High contrast, colourblind-safe palettes, underlined links, reduced motion and UI scaling.
-
-**Updates**
-- Checks GitHub Releases on launch and every 6 hours, on the stable or beta channel.
-- Each download is checked against its SHA-256 hash and an Ed25519 signature before installing.
-- If a new version fails to start, Treogram rolls back automatically. A manual rollback is also available.
-- Your settings and sign-in are kept across updates.
 
 ## Instagram feature availability
 
@@ -95,65 +99,62 @@ Each export supports up to 20 loaded items and 128 MiB of source media. Streamin
 
 ## Install on Windows
 
-Download `Treogram-Setup.exe` from [Releases](../../releases) and run it.
+Use Windows x64 with the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Quit any running copy of Treogram from the tray before changing versions.
 
-- No admin rights are needed. Treogram installs for the current user, by default to `%LOCALAPPDATA%\Programs\Treogram`. Click **Change…** to install somewhere else.
-- Quit Treogram from its system tray menu before updating or uninstalling.
-- If Microsoft Edge WebView2 is missing, setup offers to open Microsoft's download page. Install the Evergreen Runtime there and reopen setup.
-- If Windows Security flags the installer, leave it quarantined and check Protection History. Don't run it or add an exclusion.
-- To uninstall, go to Settings → Apps → Installed apps → Treogram.
-- Version 0.1.0 had no updater. If you have it, install the newest release once by hand. Later versions update themselves.
+- Run `dist/Treogram-Setup.exe` for a per-user install under `%LOCALAPPDATA%\Programs\Treogram`. Setup registers an uninstall entry and Start menu shortcut. The desktop shortcut is optional.
+- Run `dist/treogram.exe` directly to skip installation. Both versions use the same user folders.
+- Open **Settings → Updates** for the [releases page](https://github.com/treojan/Treogram/releases). Updates are manual. Keep a previous executable if you need to switch back.
+
+Preferences live in `%APPDATA%\Treogram\config.json`. The main browser profile lives under `%LOCALAPPDATA%\Treogram\WebView`. Additional profiles use `Profiles\<id>\WebView` under the same Treogram folder. Removing an account from the menu or uninstalling the app leaves those files in place. Use **Sign out and clear** in the active account before removal to clear its browser data.
+
+## Build on Windows
+
+Use PowerShell on x64 Windows with the Visual Studio C++ build tools and Windows SDK. Install LLVM with Clang and LLD, or use 7-Zip for the portable LLVM fallback. The setup script downloads Blood 0.0.30 and the Microsoft WebView2 loader, verifies SHA-256 digests and keeps build tools under `target/devtools`.
+
+```powershell
+./tools/build.ps1 -Smoke
+```
+
+This runs the Blood checker, linter, unit tests, optimized build and packaging. The smoke tests open hidden WebView2 windows with disposable data. They check injected scripts, rendered controls, a background worker, installer extraction and a shortcut. The packages land in `target/dist`. To scan both packages with Microsoft Defender and copy the checked files into `dist`, run the following instead.
+
+```powershell
+./build-installer.ps1
+```
+
+For local development, dot-source the setup script to put the pinned compiler on your current shell's path.
+
+```powershell
+. ./tools/setup-blood.ps1
+Push-Location blood
+blood check
+blood lint
+blood test
+blood run treogram.main
+Pop-Location
+```
+
+The browser tests also need Node 22 or newer, Chrome and FFmpeg. Set `CHROME_PATH` to override Chrome discovery.
+
+```powershell
+. ./tools/setup-blood.ps1
+npm install --prefix target/devtools --no-save playwright-core@1.66.1
+$env:NODE_PATH = "$PWD\target\devtools\node_modules"
+node --test ui/dev/blood-theme.test.cjs ui/dev/desktop.test.cjs ui/dev/feed.test.js ui/dev/media.test.cjs ui/dev/notes.test.cjs
+```
 
 ## Linux preview
 
-The x86-64 build uses GTK and WebKitGTK 4.1. It opens on native Wayland, including Hyprland, and also supports X11. The preview includes Instagram sign-in and navigation, Treogram themes, and the in-page command palette. The Windows feature list above includes background alerts, tray controls, and automatic updates that are still Windows-only.
+On x86-64 Linux, install Blood 0.0.30, Clang, LLD and the GTK3 and WebKitGTK 4.1 development packages. Run `bash tools/build-linux.sh` to produce `dist/treogram-linux-x86_64.tar.gz`. The preview has a GTK toolbar, Instagram, media controls and feed filtering. The Windows sidebar, tray alerts, installer and Settings window are Windows-specific.
 
-Install the system runtime before starting Treogram. On Arch Linux, install `webkit2gtk-4.1` and `xdg-utils`. On Debian 12 or Ubuntu 24.04, install `libwebkit2gtk-4.1-0` and `xdg-utils`. Extract the Linux archive and start the app:
+## Project layout
 
-```bash
-tar -xzf treogram-linux-x86_64.tar.gz
-./treogram
-```
-
-To build the archive yourself on x86-64 Linux, install Rust and the WebKitGTK 4.1 development files (`libwebkit2gtk-4.1-dev` on Debian/Ubuntu or `webkit2gtk-4.1` on Arch), then run `bash tools/build-linux.sh`. The archive is written to `dist/treogram-linux-x86_64.tar.gz` and the build enforces a 20 MB download limit.
-
-## Build
-
-You need [Rust](https://rustup.rs) with the MSVC toolchain on Windows 10 or 11. The local packaging script uses Windows PowerShell and requires Microsoft Defender real-time protection.
-
-```powershell
-.\build-installer.ps1
-```
-
-The script builds from the locked dependencies, scans the app and installer, then checks the copy in `dist\Treogram-Setup.exe`. Only use the output if the script finishes successfully and prints its SHA-256. A scan alone cannot guarantee safety.
-
-To run the app on its own during development, use `cargo run`. Run the app's unit tests with `cargo test -p treogram`. After building the installer, `cargo test --workspace` also runs its tests without showing a window. Keep the same `CARGO_TARGET_DIR` for both steps if you customize it.
-
-GitHub Actions builds releases and signs the **update manifest** when a `v*` tag is pushed. The Windows executables do not carry Authenticode signatures. See [docs/RELEASING.md](docs/RELEASING.md).
-
-Run offline UI tests with Node 22+, `playwright-core`, Chrome and FFmpeg on your path. Set `CHROME_PATH` to use another local Chromium executable. Tests use synthetic fixtures and intercepted requests.
-
-```powershell
-node --test ui/dev/desktop.test.cjs ui/dev/feed.test.js ui/dev/media.test.cjs ui/dev/notes.test.cjs
-```
-
-On Windows, run `cargo test -p treogram --test windows_shell -- --ignored` to check that the native sidebar, Settings and notification views load and return actions through WebView2. This test uses a temporary profile and hidden windows.
-
-## Layout
-
-| Path | What it is |
+| Path | Responsibility |
 | --- | --- |
-| `src/main.rs` | The hub: windows, webviews, alerts, actions and routing between views |
-| `src/config.rs` | Settings model, validation and migration |
-| `src/look.rs` | Builds the theme/appearance object every view applies |
-| `src/updater.rs`, `src/http.rs` | Signed GitHub-release updater |
-| `src/settings.rs`, `ui/settings.html` | The Settings window |
-| `src/integrations.rs` | Read-only Meta API and local Ollama requests from Settings |
-| `ui/sidebar.html` | Sidebar |
-| `ui/instagram.js`, `ui/enhance.js` | Scripts injected into instagram.com |
-| `ui/feed.js`, `ui/media.js` | Local filtering, feedback, media downloads and collages |
-| `ui/popup.html` | Corner pop-up cards |
-| `installer/` | `Treogram-Setup.exe`, which embeds the built app |
-| `docs/v2-spec.md` | The message protocol between the views and the hub |
-
-Treogram is not affiliated with Instagram or Meta.
+| [blood/package.blood](blood/package.blood) | Toolchain, platform linking and allowed native symbols |
+| [blood/main.blood](blood/main.blood) | Startup, profile selection and message loop |
+| [blood/webview.blood](blood/webview.blood) | WebView2 callbacks, navigation and origin checks |
+| [blood/messages.blood](blood/messages.blood) | Typed routing between native actions and browser views |
+| [blood/feed.blood](blood/feed.blood) | Feed rules compiled into a lookup table used by the browser |
+| [blood/setup.blood](blood/setup.blood) | Installation, shortcuts, startup and uninstall |
+| [ui](ui) | HTML, CSS, JavaScript, settings defaults and offline browser tests |
+| [docs/RELEASING.md](docs/RELEASING.md) | Release signing and verification |

@@ -83,6 +83,9 @@
 
   function normLook(l) {
     l = l && typeof l === "object" ? l : {};
+    if ((l.themeId === "blood" || l.theme?.id === "blood") && !window.TREO_BLOOD?.active()) {
+      l = { ...l, themeId: "instagram", theme: null };
+    }
     const cb = l.chatBg && typeof l.chatBg === "object" ? l.chatBg : {};
     const img = typeof cb.image === "string" ? cb.image.replace(/\s+/g, "") : "";
     return {
@@ -116,7 +119,8 @@
     };
   }
 
-  let look = normLook(ls.json(LOOK_KEY, null) || window.__TREO_LOOK);
+  const savedLook = ls.json(LOOK_KEY, null);
+  let look = normLook(savedLook?.themeId === "blood" && !window.TREO_BLOOD?.active() ? window.__TREO_LOOK : savedLook || window.__TREO_LOOK);
   let keyMap = new Map(), comboFor = new Map();
   function rebuildKeys() {
     keyMap = new Map(); comboFor = new Map();
@@ -166,6 +170,7 @@
       if (HEX_RE.test(String(src.bg || ""))) {
         const base = NEUTRAL[src.mode === "light" ? "light" : "dark"];
         const o = { mode: base.mode, themed: true };
+        if (HEX_RE.test(src.link || "")) o.link = src.link;
         for (const k of PKEYS) o[k] = HEX_RE.test(String(src[k] || "")) ? src[k] : base[k];
         return o;
       }
@@ -186,7 +191,7 @@
     const row = { compact: 34, comfortable: 42, spacious: 50 }[look.density];
     return `:host{--bg:${p.bg};--elev:${p.surface};--hi:${p.hi};--btn:${p.btn};--press:${p.press};`
       + `--sep:${hc ? mix(p.sep, p.text, 0.5) : p.sep};--text:${p.text};--sub:${hc ? mix(p.sub, p.text, 0.5) : p.sub};`
-      + `--dim:${hc ? mix(p.dim, p.text, 0.4) : p.dim};--accent:${p.accent};--accent2:${p.accent2};--bubble:${p.bubble};`
+      + `--dim:${hc ? mix(p.dim, p.text, 0.4) : p.dim};--accent:${p.accent};--accent2:${p.accent2};--link:${p.link || p.accent};--bubble:${p.bubble};`
       + `--danger:${danger};--ok:${ok};--warn:${warn};--radius:${look.radius}px;--font:${look.fontStack};`
       + `--pad:${pad}px;--row:${Math.round(row * 0.86)}px;--fs:${(13 * look.uiScale / 100).toFixed(2)}px;`
       + `--hcw:${hc ? 2 : 1}px;--shadow:${p.mode === "dark" ? "rgba(0,0,0,.55)" : "rgba(0,0,0,.14)"};color-scheme:${p.mode}}`;
@@ -313,7 +318,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
 .pi .ic{color:var(--sub)}
 .pi .tt{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .pi .sb{color:var(--sub);margin-left:8px;font-size:calc(var(--fs) - 1px)}
-.pi mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:3px}
+.pi mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--link,var(--accent));text-decoration-thickness:2px;text-underline-offset:3px}
 .pempty{padding:16px 14px;color:var(--sub)}
 .pfoot{display:flex;gap:16px;padding:7px 14px;border-top:var(--hcw) solid var(--sep);color:var(--dim);font-size:11px}
 .menu{min-width:210px;max-width:320px;padding:4px;animation:pin .12s ease-out}
@@ -351,7 +356,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
 .vb{height:29px;min-width:26px;display:flex;align-items:center;justify-content:center;border-radius:max(2px,calc(var(--radius) - 2px));transition:background .14s,transform .14s}
 .vb:active{transform:scale(.93)}
 .vb:hover,.vb:focus-visible{background:var(--hi)}
-.vbar :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.vbar :focus-visible{outline:2px solid var(--link,var(--accent));outline-offset:1px}
 .vb[aria-pressed="true"]{color:var(--accent)}
 .vb.txt{padding:0 6px;font-size:12px;font-weight:600;min-width:42px}
 .vtime{margin-right:auto;font-size:11px;color:var(--text);padding:0 5px;white-space:nowrap}
