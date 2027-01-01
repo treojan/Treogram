@@ -210,7 +210,7 @@ canvas#fx{position:fixed;inset:0;z-index:9;pointer-events:none}
     <div class="page" id="p-confirm">
       <div class="eyebrow">Uninstall</div>
       <h2>Remove Treogram?</h2>
-      <p class="lead">The app, its shortcuts and its Windows entries will be removed.</p>
+      <p class="lead">Quit Treogram from the system tray first. Setup will remove the app, shortcuts and Windows entries.</p>
       <div class="opts">
         <div class="opt" data-opt="wipe"><div class="t"><b>Also delete my data</b><span>Settings, pinned chats and your Instagram sign-in</span></div><div class="sw"></div></div>
       </div>
@@ -253,7 +253,7 @@ const UNINSTALL = INIT.mode === "uninstall";
 let busy = false, page = null;
 
 const STEPS = UNINSTALL ? [
-  ["close","Closing Treogram"],["shortcuts","Removing shortcuts"],["files","Removing files"],["registry","Cleaning up Windows entries"]
+  ["close","Checking that Treogram is closed"],["shortcuts","Removing shortcuts"],["files","Removing files"],["registry","Cleaning up Windows entries"]
 ] : [
   ["windows","Checking Windows"],["webview","Microsoft Edge WebView2"],["vcrt","Visual C++ runtime"],
   ["copy","Copying Treogram"],["shortcuts","Creating shortcuts"],["register","Registering with Windows"]
@@ -362,8 +362,10 @@ function start() {
 $("#go").onclick = start;
 $("#un").onclick = start;
 $("#retry").onclick = start;
-$("#launch").onclick = () => send({t:"launch"});
-$("#openFolder").onclick = () => send({t:"folder"});
+if (!UNINSTALL) {
+  $("#launch").onclick = () => send({t:"launch"});
+  $("#openFolder").onclick = () => send({t:"folder"});
+}
 $("#browse").onclick = () => { if (!busy) send({t:"browse"}); };
 $("#resetDir").onclick = () => { if (!busy) send({t:"resetDir"}); };
 for (const id of ["#close","#cancel","#dClose","#eClose"]) { const b = $(id); if (b) b.onclick = () => { if (!busy) send({t:"close"}); }; }
@@ -372,7 +374,10 @@ document.addEventListener("mousedown", e => {
   if (e.button === 0 && e.target.closest("[data-drag]") && !e.target.closest("button")) send({t:"drag"});
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Enter") { const b = page && page.querySelector(".btn.primary, .btn.danger"); if (b) b.click(); }
+  if (e.key === "Enter" && !e.repeat && !e.target.closest("button")) {
+    const b = page && page.querySelector(".btn.primary");
+    if (b) b.click();
+  }
   if (e.key === "Escape" && !busy) send({t:"close"});
 });
 document.addEventListener("contextmenu", e => e.preventDefault());

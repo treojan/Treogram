@@ -2458,6 +2458,7 @@ dependencies = [
  "base64 0.22.1",
  "dirs",
  "ed25519-dalek",
+ "gtk",
  "open",
  "png",
  "serde",

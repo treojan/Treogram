@@ -8,7 +8,11 @@ mod icon;
 fn main() {
     println!("cargo:rerun-if-changed=../src/icon.rs");
     println!("cargo:rerun-if-changed=build.rs");
-    let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/dist/treogram.exe");
+    println!("cargo:rerun-if-env-changed=CARGO_TARGET_DIR");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let target = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+    let app = root.join(target).join("dist/treogram.exe");
+    println!("cargo:rustc-env=TREOGRAM_APP_EXE={}", app.display());
     println!("cargo:rerun-if-changed={}", app.display());
     if !app.exists() {
         panic!(

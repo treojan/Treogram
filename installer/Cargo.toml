@@ -2,7 +2,7 @@
 name = "treogram-setup"
 version.workspace = true
 edition = "2024"
-description = "Treogram installer: one .exe that sets up WebView2 and installs Treogram for the current user."
+description = "Treogram installer for the current Windows user. Requires Microsoft Edge WebView2."
 
 [[bin]]
 name = "Treogram-Setup"

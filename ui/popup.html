@@ -4,44 +4,41 @@
 <meta charset="utf-8">
 <title>Treogram notifications</title>
 <style>
-/* Corner pop-ups in the spirit of game-launcher notifications: dark slate cards that slide up
-   from the bottom-right, an accent-edged avatar, a short progress line, and they get out of the way. */
+/* Desktop notifications. Keep type, sender and preview legible in a short stack. */
 :root{
-  --card1:#2b313c; --card2:#1d2129; --line:rgba(255,255,255,.07);
-  --name:#e9eef3; --sub:#8b96a3; --text:#c3ccd5;
-  --msg:#4fb6e8; --heart:#ff5d8f; --call:#7ccf3a; --missed:#e0584d;
+  --card:#18191d; --line:rgba(255,255,255,.14);
+  --name:#fff; --sub:#b3b6bf; --text:#d8dbe2;
+  --msg:#84c6ff; --heart:#ff8bae; --call:#7adea5; --missed:#ff998e;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:transparent;overflow:hidden;user-select:none;-webkit-font-smoothing:antialiased;
   font:13px/17px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 #stack{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:12px 12px 12px 12px}
 .card{--accent:var(--msg);position:relative;width:100%;display:flex;gap:12px;align-items:center;padding:12px 14px 14px 12px;
-  background:linear-gradient(180deg,var(--card1),var(--card2));border:1px solid var(--line);border-radius:6px;
+  background:var(--card);border:1px solid var(--line);border-radius:13px;
   box-shadow:0 10px 28px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.35);overflow:hidden;cursor:pointer;
   transform:translateY(calc(100% + 20px));opacity:0;transition:transform .38s cubic-bezier(.2,.9,.25,1),opacity .3s ease}
 .card.in{transform:none;opacity:1}
 .card.out{transform:translateX(105%);opacity:0;transition:transform .32s ease-in,opacity .32s ease-in}
-.card:hover{background:linear-gradient(180deg,#323946,#22262f)}
+.card:hover{background:#222329}
 .card.heart{--accent:var(--heart)}
 .card.call{--accent:var(--call)}
 .card.missed{--accent:var(--missed)}
-.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
-.av{position:relative;width:46px;height:46px;flex:none;border-radius:4px;overflow:hidden;background:#3b4350;color:#fff;
-  display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 0 2px var(--accent)}
+.av{position:relative;width:42px;height:42px;flex:none;border-radius:50%;overflow:hidden;background:#343740;color:#fff;
+  display:grid;place-items:center;font-weight:600;font-size:15px}
 .av img{width:100%;height:100%;object-fit:cover;display:block}
 .card.call .av{animation:ring 1.2s ease-in-out infinite}
 @keyframes ring{0%,100%{box-shadow:0 0 0 2px var(--accent)}50%{box-shadow:0 0 0 2px var(--accent),0 0 0 7px rgba(124,207,58,.25)}}
-.tx{flex:1;min-width:0}
+.tx{flex:1;min-width:0;padding-right:14px}
 .who{color:var(--name);font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who .h{color:var(--heart);margin-left:4px}
 .sub{color:var(--accent);font-size:11.5px;font-weight:600;letter-spacing:.02em;margin-top:1px}
 .msg{color:var(--text);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.x{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:4px;display:grid;place-items:center;color:var(--sub);opacity:0;transition:opacity .15s}
-.card:hover .x{opacity:1}
+.x{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--sub);cursor:pointer;border:0;background:transparent}
 .x:hover{background:rgba(255,255,255,.08);color:#fff}
 .acts{display:flex;gap:6px;margin-top:9px}
 .btn{height:26px;padding:0 12px;border:0;border-radius:3px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;color:#fff}
-.btn.go{background:linear-gradient(180deg,#86d847,#5fa82c)}
+.btn.go{background:var(--call);color:#111c16}
 .btn.go:hover{filter:brightness(1.1)}
 .btn.no{background:#3b4350;color:#d6dde4}
 .btn.no:hover{background:#4a5361}
@@ -57,10 +54,13 @@ html,body{background:transparent;overflow:hidden;user-select:none;-webkit-font-s
 .dots i:nth-child(2){animation-delay:.15s}
 .dots i:nth-child(3){animation-delay:.3s}
 @keyframes hop{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-5px);opacity:1}}
+.card.reduced,.card.reduced *{animation:none!important;transition:none!important}
+.card.reduced .bar{display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.bar{display:none}}
 </style>
 </head>
 <body>
-<div id="stack"></div>
+<div id="stack" aria-live="polite" aria-relevant="additions"></div>
 <script>
 "use strict";
 const stack = document.getElementById("stack");
@@ -76,7 +76,7 @@ function reportSize() {
 }
 
 function startTimer(c) {
-  if (!c.left) return;
+  if (cards.get(c.id) !== c || c.timer || !c.left || c.el.matches(":hover,:focus-within")) return;
   c.started = Date.now();
   const bar = c.el.querySelector(".bar");
   bar.style.transition = "none";
@@ -105,8 +105,9 @@ function remove(id, why) {
   clearTimeout(c.timer);
   c.el.classList.remove("in");
   c.el.classList.add("out");
-  setTimeout(() => { c.el.remove(); reportSize(); }, 330);
-  if (why === "dismiss") send({ t: "dismiss", id });
+  c.el.inert = true;
+  setTimeout(() => { c.el.remove(); reportSize(); }, c.el.classList.contains("reduced") ? 0 : 330);
+  if (why) send({ t: "dismiss", id });
 }
 
 window.pop = {
@@ -115,9 +116,16 @@ window.pop = {
     // Same id (a newer text from the same person): swap the card in place, timer restarts.
     const old = cards.get(n.id);
     if (old) { clearTimeout(old.timer); cards.delete(n.id); }
-    else while (cards.size >= MAX) remove(cards.keys().next().value);
+    else while (cards.size >= MAX) {
+      const victim = [...cards.values()].find(c => !c.el.classList.contains("call"));
+      if (!victim) return;
+      remove(victim.id, "overflow");
+    }
     const el = document.createElement("div");
     el.className = "card " + (n.kind || "message");
+    el.tabIndex = 0;
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", n.name + " · " + (n.kind === "typing" ? "typing" : n.sub));
     const face = n.avatar ? `<img src="${esc(n.avatar)}" alt="">` : esc(n.initials || "?");
     if (n.kind === "typing") {
       el.className = "card typing" + (n.heart ? " heart" : "");
@@ -129,13 +137,20 @@ window.pop = {
     if (n.kind !== "typing") el.innerHTML = `<div class="av">${face}</div>
       <div class="tx"><div class="who">${esc(n.name)}${n.kind === "heart" ? '<span class="h">♥</span>' : ""}</div>
       <div class="sub">${esc(n.sub)}</div>${n.body ? `<div class="msg">${esc(n.body)}</div>` : ""}${acts}</div>
-      <div class="x" data-act="dismiss" title="Dismiss"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></div>
+      <button class="x" data-act="dismiss" title="Dismiss" aria-label="Dismiss"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="bar"></div>`;
+    el.classList.toggle("reduced",!!n.reduced);
     if (old) { el.classList.add("in"); old.el.replaceWith(el); } else stack.appendChild(el);
     const c ={ id: n.id, el, timer: null, total: n.sticky ? 0 : (n.ms || 6000), left: n.sticky ? 0 : (n.ms || 6000), started: 0 };
     cards.set(n.id, c);
     el.addEventListener("mouseenter", () => pauseTimer(c));
     el.addEventListener("mouseleave", () => startTimer(c));
+    el.addEventListener("focusin", () => pauseTimer(c));
+    el.addEventListener("focusout", () => setTimeout(() => startTimer(c), 0));
+    el.addEventListener("keydown", e => {
+      if (e.key === "Escape") remove(n.id,"dismiss");
+      if (e.target === el && ["Enter"," "].includes(e.key)) { e.preventDefault(); el.click(); }
+    });
     el.addEventListener("click", (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (act === "dismiss") { remove(n.id, "dismiss"); return; }

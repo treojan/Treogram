@@ -1,0 +1,192 @@
+# Builds, signs and publishes a release when a version tag (v1.2.3, v1.3.0-beta.1) is pushed.
+# See docs/RELEASING.md. Assets:
+#   Treogram-Setup.exe        installer for new installs
+#   treogram-x64.exe          the app itself; what the in-app updater downloads
+#   update-manifest.json      {version, exe, sha256, size, min_windows_build, published}
+#   update-manifest.json.sig  raw 64-byte Ed25519 signature of the exact manifest bytes
+#   SHA256SUMS.txt            checksums of everything above, for people verifying by hand
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Unpublished tag to build and publish, e.g. v0.2.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          if ($env:TAG -cnotmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
+            throw "Tag '$env:TAG' is not of the form v1.2.3 or v1.2.3-beta.1"
+          }
+          $version = $Matches[1]
+          $toml = Get-Content Cargo.toml -Raw
+          if ($toml -notmatch '(?ms)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"') {
+            throw 'Cargo.toml has no [workspace.package] version'
+          }
+          if ($Matches[1] -cne $version) {
+            throw "Tag $env:TAG is version $version but Cargo.toml says $($Matches[1]). Bump [workspace.package] version, commit, and tag that commit."
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          Write-Host "Releasing Treogram $version"
+
+      - name: Find OpenSSL 3
+        # Ed25519 signing with -rawin needs OpenSSL 3; Git for Windows ships it. Other copies
+        # on the runner (e.g. Strawberry Perl's) may be older, so look for Git's first.
+        run: |
+          $candidates = @(
+            "$env:ProgramFiles\Git\usr\bin\openssl.exe",
+            "$env:ProgramFiles\Git\mingw64\bin\openssl.exe"
+          ) + @(Get-Command openssl -All -ErrorAction SilentlyContinue | ForEach-Object Source)
+          foreach ($c in $candidates) {
+            if ($c -and (Test-Path $c) -and ((& $c version) -match '^OpenSSL 3')) {
+              "OPENSSL=$c" >> $env:GITHUB_ENV
+              Write-Host "Using $c ($(& $c version))"
+              exit 0
+            }
+          }
+          throw 'OpenSSL 3 not found on the runner'
+
+      - name: Build the app
+        run: cargo build --profile dist -p treogram --locked
+
+      - name: Test the app and installer
+        run: cargo test --workspace --locked
+
+      - name: Self-test the app
+        # The updater runs every downloaded exe with --treogram-self-test and rejects it
+        # unless it prints this line and exits 0. Catch a broken build here, not on users' PCs.
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
+          $p = Start-Process target\dist\treogram.exe -ArgumentList '--treogram-self-test' -WindowStyle Hidden -PassThru -RedirectStandardOutput $out
+          $null = $p.Handle  # keeps ExitCode available after exit
+          if (-not $p.WaitForExit(30000)) {
+            $p.Kill()
+            throw 'Self-test hung. Is updater::handle_cli() the first thing main() calls?'
+          }
+          $line = "$(Get-Content $out -Raw)".Trim()
+          if ($p.ExitCode -ne 0 -or $line -cne "treogram-self-test ok $env:VERSION") {
+            throw "Self-test failed: exit $($p.ExitCode), output '$line'"
+          }
+          Write-Host $line
+
+      - name: Build the installer
+        # The installer embeds target/dist/treogram.exe, so it must come second.
+        run: cargo build --profile dist -p treogram-setup --locked
+
+      - name: Assemble assets and manifest
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target\dist\treogram.exe out\treogram-x64.exe
+          Copy-Item target\dist\Treogram-Setup.exe out\Treogram-Setup.exe
+          $exe = Get-Item out\treogram-x64.exe
+          $manifest = [ordered]@{
+            version           = $env:VERSION
+            exe               = 'treogram-x64.exe'
+            sha256            = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            size              = $exe.Length
+            min_windows_build = 17763
+            published         = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+          }
+          # Exact bytes matter (they are what gets signed): UTF-8, no BOM, no newline.
+          $json = $manifest | ConvertTo-Json -Compress
+          [IO.File]::WriteAllText((Join-Path $PWD 'out\update-manifest.json'), $json, [Text.UTF8Encoding]::new($false))
+          Write-Host $json
+
+      - name: Sign the manifest
+        env:
+          TREOGRAM_SIGNING_KEY: ${{ secrets.TREOGRAM_SIGNING_KEY }}
+        run: |
+          if (-not $env:TREOGRAM_SIGNING_KEY) {
+            throw 'The TREOGRAM_SIGNING_KEY secret is missing. Add the release key PEM under Settings > Secrets and variables > Actions (see docs/RELEASING.md).'
+          }
+          $key = Join-Path $env:RUNNER_TEMP 'release-key.pem'
+          try {
+            $pem = $env:TREOGRAM_SIGNING_KEY.Replace("`r`n", "`n").Trim() + "`n"
+            [IO.File]::WriteAllText($key, $pem, [Text.UTF8Encoding]::new($false))
+            & $env:OPENSSL pkeyutl -sign -rawin -inkey $key -in out\update-manifest.json -out out\update-manifest.json.sig
+            if ($LASTEXITCODE) { throw 'openssl could not sign the manifest. Is TREOGRAM_SIGNING_KEY an Ed25519 private key in PEM form?' }
+          } finally {
+            Remove-Item $key -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Verify the signature with the app's public key
+        # Uses the key compiled into the app (src/updater.rs), so a wrong secret fails here
+        # instead of producing a release no installed copy would accept.
+        run: |
+          $src = Get-Content src\updater.rs -Raw
+          if ($src -notmatch 'const PUBLIC_KEY: \[u8; 32\] = hex32\("([0-9a-fA-F]{64})"\)') {
+            throw 'PUBLIC_KEY not found in src/updater.rs'
+          }
+          $hex = $Matches[1]
+          # Ed25519 SubjectPublicKeyInfo = fixed 12-byte DER prefix + the raw 32-byte key.
+          [byte[]]$der = @(0x30,0x2a,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x03,0x21,0x00) + @(0..31 | ForEach-Object { [Convert]::ToByte($hex.Substring($_ * 2, 2), 16) })
+          $pub = Join-Path $env:RUNNER_TEMP 'release-pub.pem'
+          $pem = "-----BEGIN PUBLIC KEY-----`n$([Convert]::ToBase64String($der))`n-----END PUBLIC KEY-----`n"
+          [IO.File]::WriteAllText($pub, $pem, [Text.UTF8Encoding]::new($false))
+          if ((Get-Item out\update-manifest.json.sig).Length -ne 64) { throw 'Signature is not 64 bytes' }
+          & $env:OPENSSL pkeyutl -verify -pubin -inkey $pub -rawin -in out\update-manifest.json -sigfile out\update-manifest.json.sig
+          if ($LASTEXITCODE) {
+            throw "The signature does not verify with the app's public key: TREOGRAM_SIGNING_KEY is not the Treogram release key."
+          }
+
+      - name: Write SHA256SUMS.txt
+        run: |
+          $lines = Get-ChildItem out -File | Sort-Object Name | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
+          }
+          [IO.File]::WriteAllText((Join-Path $PWD 'out\SHA256SUMS.txt'), (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+          Get-Content out\SHA256SUMS.txt
+
+      - name: Publish the GitHub release
+        run: |
+          $files = 'Treogram-Setup.exe', 'treogram-x64.exe', 'update-manifest.json', 'update-manifest.json.sig', 'SHA256SUMS.txt' |
+            ForEach-Object { "out/$_" }
+          $draft = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json isDraft --jq '.isDraft' 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            if ($draft -ne 'true') {
+              Write-Host "Release $env:TAG is already published. Tag a new version to publish changed files."
+              exit 0
+            }
+            gh release upload $env:TAG @files --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            $flags = @('--title', "Treogram $env:VERSION", '--generate-notes', '--verify-tag', '--draft')
+            if ($env:TAG.Contains('-')) { $flags += '--prerelease' }
+            gh release create $env:TAG @files @flags --repo $env:GITHUB_REPOSITORY
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $isPrerelease = $env:TAG.Contains('-').ToString().ToLowerInvariant()
+          $publishFlags = @('--draft=false', "--prerelease=$isPrerelease")
+          gh release edit $env:TAG @publishFlags --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_TOPMOST, SPI_GETWORKAREA, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     SetWindowPos, ShowWindow, SystemParametersInfoW,
 };
-use wry::{WebContext, WebView, WebViewBuilder, http::Request};
+use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, http::Request};
 
 const HTML: &str = include_str!("../ui/popup.html");
 /// Card column width in CSS pixels (card + 12px margins each side).
@@ -33,6 +33,7 @@ impl Popup {
         ctx: &mut WebContext,
         proxy: EventLoopProxy<T>,
         to_event: fn(String) -> T,
+        browser_args: &str,
     ) -> Option<Self> {
         let window = WindowBuilder::new()
             .with_title("Treogram notifications")
@@ -51,6 +52,7 @@ impl Popup {
             .with_html(HTML)
             .with_transparent(true)
             .with_hotkeys_zoom(false)
+            .with_additional_browser_args(browser_args)
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = proxy.send_event(to_event(req.into_body()));
             })

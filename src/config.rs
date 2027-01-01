@@ -25,17 +25,6 @@ pub enum NotifyMode {
     Mute,
 }
 
-impl NotifyMode {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "all" => Some(Self::All),
-            "priority" => Some(Self::Priority),
-            "mute" => Some(Self::Mute),
-            _ => None,
-        }
-    }
-}
-
 /// A chat pinned to the sidebar, like a Discord server icon.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Pin {
@@ -163,6 +152,10 @@ pub struct Config {
     pub notify_missed: bool,
     pub notify_typing: bool,
     pub show_previews: bool,
+    pub alert_history: bool,
+    pub sidebar_tools: bool,
+    pub sidebar_filter: bool,
+    pub sidebar_notes: bool,
     pub quiet: QuietHours,
     /// Chats (names as Instagram shows them) that never alert.
     pub muted_chats: Vec<String>,
@@ -266,10 +259,11 @@ pub struct Config {
     pub active_profile: String,
 }
 
-pub const DEFAULT_MENU: &[&str] = &["copy", "paste", "copyLink", "openBrowser", "bookmark", "pip", "emoji", "inspectNone"];
+pub const DEFAULT_MENU: &[&str] = &["copy", "paste", "save", "copyLink", "openBrowser", "bookmark", "pip", "emoji", "inspectNone"];
 pub const MENU_ITEMS: &[(&str, &str)] = &[
     ("copy", "Copy"),
     ("paste", "Paste"),
+    ("save", "Download photo or video"),
     ("copyLink", "Copy link"),
     ("openBrowser", "Open link in browser"),
     ("bookmark", "Bookmark"),
@@ -284,6 +278,9 @@ pub const MENU_ITEMS: &[(&str, &str)] = &[
 pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("palette", "Command palette", "Ctrl+K"),
     ("settings", "Open settings", "Ctrl+,"),
+    ("feed", "Tune feed and manage blocks", "Ctrl+Alt+F"),
+    ("agents", "Open AI tools and Meta", "Ctrl+Alt+A"),
+    ("alerts", "Open notification center", "Ctrl+Alt+N"),
     ("search", "Search Instagram", "Ctrl+Shift+K"),
     ("focus", "Toggle Focus mode", "Ctrl+Shift+F"),
     ("messagesOnly", "Toggle Messages-only mode", "Ctrl+Shift+M"),
@@ -313,6 +310,10 @@ impl Default for Config {
             notify_missed: true,
             notify_typing: true,
             show_previews: true,
+            alert_history: true,
+            sidebar_tools: true,
+            sidebar_filter: false,
+            sidebar_notes: true,
             quiet: QuietHours::default(),
             muted_chats: Vec::new(),
             mute_keywords: Vec::new(),
@@ -497,7 +498,7 @@ impl Config {
         }
         self.ui_scale = self.ui_scale.clamp(80, 150);
         self.radius = self.radius.min(14);
-        self.sidebar_width = self.sidebar_width.clamp(280, 480);
+        self.sidebar_width = self.sidebar_width.clamp(280, 560);
         self.card_seconds = self.card_seconds.clamp(3, 30);
         self.video_speed = self.video_speed.clamp(50, 200);
         self.quiet.start %= 1440;
@@ -606,7 +607,7 @@ impl Config {
         }
         let matches = |name: &str| {
             let n = name.trim().to_lowercase();
-            !n.is_empty() && (s == n || s.contains(&n))
+            !n.is_empty() && s == n
         };
         self.priority.iter().any(|p| matches(p)) || self.pins.iter().any(|p| p.priority && matches(&p.name))
     }
@@ -686,6 +687,7 @@ pub fn normalize_combo(s: &str) -> Option<String> {
 }
 
 /// Toggle the "start with Windows" entry under HKCU\...\Run (current user only).
+#[cfg(windows)]
 pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};

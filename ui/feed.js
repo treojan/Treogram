@@ -1,0 +1,731 @@
+// Local feed controls for Treogram's visible Instagram webview. Only work with posts
+// Instagram has already loaded. Never reorder React's nodes or send Instagram reactions.
+(() => {
+  "use strict";
+
+  const STORAGE = "treogram-feed-v1";
+  const TOPICS = ["hide", "less", "more"];
+  const RULES = [...TOPICS, "blocked"];
+  const LIMIT = 100, HISTORY = 100;
+  const clean = (s) => typeof s === "string" ? s.normalize("NFKC").toLowerCase()
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim() : "";
+  const handle = (s) => {
+    const name = clean(s).replace(/^@/, "");
+    return /^[a-z0-9_](?:[a-z0-9_.]{0,28}[a-z0-9_])?$/.test(name) && !name.includes("..") ? name : "";
+  };
+  const term = (s) => {
+    const value = clean(s);
+    return value.length <= 48 && !/[@,\x00-\x1f]/.test(value) && value !== "#" ? value : "";
+  };
+  const list = (a, n) => Array.isArray(a) ? a.slice(0, n) : [];
+
+  function addRule(state, kind, input) {
+    const name = kind === "blocked" ? handle(input) : term(input);
+    if (!name || state[kind].includes(name) || state[kind].length >= LIMIT) return false;
+    if (kind !== "blocked") {
+      for (const k of TOPICS) state[k] = state[k].filter(t => t !== name);
+    }
+    state[kind].push(name);
+    return true;
+  }
+
+  // Stored data comes from the page origin. Rebuild a small known schema on every load.
+  function readState(data) {
+    const s = {
+      enabled: data?.enabled !== false, controls: data?.controls !== false,
+      ads: data?.ads === true, suggestions: data?.suggestions === true,
+      variety: [35, 65, 100].includes(data?.variety) ? data.variety : 35,
+      hide: [], blocked: [], more: [], less: [], votes: [],
+    };
+    for (const k of [...RULES].reverse()) {
+      for (const raw of list(data?.[k], LIMIT)) addRule(s, k, raw);
+    }
+    for (const v of list(data?.votes, HISTORY)) {
+      if (typeof v?.id !== "string" || !/^[a-z0-9]{1,10}$/.test(v.id) || ![1, -1].includes(v.dir)) continue;
+      if (s.votes.some(other => other.id === v.id)) continue;
+      s.votes.push({ id: v.id, dir: v.dir, user: handle(v.user), tags: list(v.tags, 5).map(term).filter(Boolean) });
+    }
+    return s;
+  }
+
+  // A deterministic sample per post keeps the occasional exception stable on scroll/reload.
+  function hash(value) {
+    let n = 2166136261;
+    for (const c of value) n = Math.imul(n ^ c.codePointAt(0), 16777619);
+    return (n ^ (n >>> 16)) >>> 0;
+  }
+  const stop = new Set(("about after again also always another because been before being best click could comment comments days even every first from follow following friends good great have here hours into just know last like liked likes link love make more music never next only original other over people photo photos please post posts really reel reels right seconds share should show some sponsored suggested tags than that their them then there these they this time today video videos view views want what when where which will with would your audio instagram").split(" "));
+  function signals(text) {
+    // Prefer deliberate hashtags. Keep only a few distinctive terms, never whole captions.
+    const tags = [...new Set(text.match(/#[\p{L}\p{N}_]+/gu) || [])].filter(t => t.length <= 48);
+    if (tags.length) return tags.slice(0, 5);
+    const words = text.replace(/(?:https?:\/\/|@)\S+/g, "").match(/[\p{L}\p{M}]{4,32}/gu) || [];
+    return [...new Set(words.filter(w => !stop.has(w)))].sort((a, b) => b.length - a.length).slice(0, 3);
+  }
+
+  function matches(text, word) {
+    if (!word) return false;
+    // Match whole words ("art" must not match "party"), without interpreting user regex.
+    // Don't require a space between words in languages normally written without them.
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(word)) return text.includes(word);
+    const wordChar = /[\p{L}\p{N}_]/u;
+    for (let start = text.indexOf(word); start >= 0; start = text.indexOf(word, start + 1)) {
+      if (wordChar.test(word[0]) && wordChar.test(text[start - 1] || "")) continue;
+      if (wordChar.test(word.at(-1)) && wordChar.test(text[start + word.length] || "")) continue;
+      return true;
+    }
+    return false;
+  }
+
+  function castVote(state, post, dir) {
+    const index = state.votes.findIndex(v => v.id === post.id);
+    if (index >= 0 && state.votes.splice(index, 1)[0].dir === dir) return;
+    state.votes.unshift({ id: post.id, dir, user: post.user, tags: post.tags });
+    state.votes.length = Math.min(HISTORY, state.votes.length);
+  }
+
+  function decide(s, p) {
+    if (!s.enabled) return "";
+    if (p.user && s.blocked.includes(p.user)) return "blocked";
+    if (s.hide.some(t => matches(p.text, t))) return "hide";
+    if (s.ads && p.ad) return "ad";
+    if (s.suggestions && p.suggestion) return "suggestion";
+    const own = s.votes.find(v => v.id === p.id);
+    if (own) return own.dir > 0 ? "liked" : "disliked";
+
+    // Explicit rules take precedence over inferred affinities. For votes, prefer a
+    // matching creator, then topic overlap. Most recent vote breaks equal ties.
+    let score = 0;
+    if (s.less.some(t => matches(p.text, t))) score = -1;
+    else if (s.more.some(t => matches(p.text, t))) score = 1;
+    else {
+      for (const v of s.votes) {
+        const weight = v.user && p.user === v.user ? 6 :
+          v.tags.reduce((n, t) => n + Number(matches(p.text, t.replace(/^#/, ""))), 0);
+        if (weight > Math.abs(score)) score = v.dir * weight;
+        if (weight === 6) break;
+      }
+    }
+    if (score > 0) return "match";
+    if (score < 0) return hash("less:" + p.id) % 10 ? "less" : "";
+    const boosted = s.more.length || s.votes.some(v => v.dir > 0 && (v.tags.length || v.user));
+    return boosted && p.text && hash("variety:" + p.id) % 100 >= s.variety ? "other" : "";
+  }
+
+  function proposed(state, data) {
+    const edits = [];
+    for (const kind of TOPICS) {
+      for (const value of list(data?.[kind], 12)) {
+        const topic = term(value);
+        if (!topic || TOPICS.some(k => state[k].includes(topic)) || edits.some(e => e.topic === topic)) continue;
+        if (state[kind].length + edits.filter(e => e.kind === kind).length >= LIMIT) break;
+        edits.push({ kind, topic });
+      }
+    }
+    return edits;
+  }
+
+  if (typeof window === "undefined") {
+    if (typeof module === "object") module.exports = { readState, addRule, hash, matches, signals, castVote, decide, proposed };
+    return;
+  }
+  if (window.top !== window || window.__TREO_ROLE !== "main" || window.__treoFeed) return;
+  const testing = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+  if (!testing && !(location.protocol === "https:" && /(^|\.)instagram\.com$/i.test(location.hostname))) return;
+  const debug = testing && window.__TREO_DEBUG;
+  function load() {
+    try { return readState(JSON.parse(localStorage.getItem(STORAGE))); } catch (_) { return readState(); }
+  }
+  let state = load();
+  let transient = false;
+  const toast = message => window.__treoToast?.(message);
+  function save(message) {
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify(state));
+      transient = false;
+    } catch (_) {
+      transient = true;
+    }
+    refresh(true);
+    if (transient || message) toast(transient ? "Couldn’t save this change. It lasts until you reload." : message);
+  }
+
+  const SECTIONS = { hide: "Hide topics", blocked: "Block accounts", more: "Show more", less: "Show less" };
+  const REASONS = {
+    blocked: "Blocked account", hide: "Hidden topic", ad: "Sponsored", suggestion: "Suggested",
+    disliked: "Super disliked", less: "Less like this", other: "Outside your mix",
+  };
+  const paths = {
+    more: "M12 2 15.1 8.5 22 9.5 17 14.4 18.2 21.3 12 18 5.8 21.3 7 14.4 2 9.5 8.9 8.5Z",
+    less: "m5 6 7 6 7-6M5 12l7 6 7-6",
+    hide: "M3 3l18 18M10 5.3 12 5q6.5 0 10 7l-3 4m-3.5 2.2L12 19Q5.5 19 2 12l3-4m5 2a3 3 0 0 0 4 4",
+    blocked: "M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M6 6l12 12",
+    download: "M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4",
+    tune: "M3 7h3m4 0h11M3 17h11m4 0h3M6 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0m8 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+    close: "M6 6l12 12M6 18 18 6",
+  };
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", paths[name]);
+    svg.append(path);
+    return svg;
+  }
+  function button(label, name, action, cls, hideLabel = false) {
+    const b = el("button", cls);
+    b.type = "button";
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    if (name) b.append(icon(name));
+    if (!hideLabel) b.append(el("span", "", label));
+    b.onclick = event => {
+      event.preventDefault();
+      action(event);
+    };
+    return b;
+  }
+
+  const css = `
+:host{all:initial;display:block!important;visibility:visible!important;direction:ltr!important}
+:host(:not([data-float])){align-self:stretch;width:100%}
+*{box-sizing:border-box}
+.wrap{font:400 var(--fs,13px)/1.4 var(--font,system-ui);color:var(--text,#222);text-align:left;-webkit-font-smoothing:antialiased}
+svg{display:block;flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button,select,input{font:inherit;color:inherit;border:0;background:none;margin:0;min-width:0}
+button,select,input[type=checkbox]{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 9px;border-radius:max(5px,var(--radius));font-weight:550;line-height:1.3}
+button:hover{background:var(--hi);color:var(--text)}
+button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.grow{flex:1;min-width:0}
+.row,.tools,header,footer,.line{display:flex;align-items:center;gap:6px}
+.row{min-width:0;padding:4px 0;gap:2px;font-size:.94em;color:var(--sub);container-type:inline-size}
+.row button{min-width:32px;flex:none;padding:6px}
+.row button[aria-pressed=true],.hit{color:var(--accent)}
+.row button[aria-pressed=true] svg{fill:currentColor}
+.row.hidden{padding:5px 6px}
+.reason{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;margin-left:5px}
+@container (max-width:340px){.row .vote span,.row .hit span{display:none}}
+.float .row{container-type:normal;color:white;background:rgba(10,12,17,.76);border-radius:22px;padding:4px;gap:0;width:max-content;max-width:100%}
+.float .row button[aria-pressed=true],.float .hit{color:#8bd3ff}
+.float .row button:hover{background:rgba(255,255,255,.2);color:white}
+.float .row .grow{display:none}
+.float .hidden{padding:6px 10px;gap:4px}
+dialog{padding:0;border:1px solid var(--sep);border-radius:calc(10px + var(--radius));background:var(--elev);color:var(--text);box-shadow:0 18px 80px rgba(0,0,0,.28);width:min(490px,calc(100vw - 24px));max-width:none;max-height:calc(100vh - 32px);overscroll-behavior:contain}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:rgba(9,12,18,.52)}
+header{padding:18px 20px 15px;border-bottom:1px solid var(--sep);gap:12px}
+header .mark{padding:10px;background:var(--hi);border-radius:50%;color:var(--accent)}
+header .mark svg{width:20px;height:20px}
+h2,h3,p{margin:0}
+h2{font-size:1.4em;letter-spacing:-.025em}
+h3{font-size:1em;margin-bottom:8px}
+p{color:var(--sub);font-size:.94em}
+section{padding:17px 20px}
+section+section{border-top:1px solid var(--sep)}
+main{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+footer{border-top:1px solid var(--sep);padding:12px 16px;flex-wrap:wrap}
+.tools{flex-wrap:wrap;row-gap:8px}
+select,input[type=text]{border:1px solid var(--sep);border-radius:max(6px,var(--radius));padding:8px;background:var(--bg)}
+select{max-width:100%}
+input[type=text]{width:100%;flex:1 1 145px}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none}
+.primary{background:var(--text);color:var(--bg);padding:9px 14px}
+.primary:hover{background:var(--text);color:var(--bg);opacity:.87}
+.line{gap:12px;min-height:38px}
+.line span{overflow-wrap:anywhere}
+label.line{cursor:pointer}
+.chip{border:1px solid var(--sep);max-width:100%;font-size:.94em;padding:5px 9px;border-radius:16px}
+.chip svg{width:14px;height:14px}
+.chip.remove{flex-direction:row-reverse}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.subhead{display:flex;align-items:center;gap:7px;font-weight:600;color:var(--sub);margin-top:16px;font-size:.95em}
+.subhead svg{width:15px;height:15px}
+.msg{margin-top:9px}
+.danger svg{color:var(--danger)}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:550}
+summary+p{margin:8px 0}
+`;
+  const pageCss = el("style", "", `
+[data-treo-filtered]{visibility:hidden!important}
+[data-treo-filtered="home"]>:not(treo-feed){display:none!important}
+[data-treo-filtered]:not([data-treo-filtered="home"])>:not(treo-feed){opacity:0!important;pointer-events:none!important}
+[data-treo-position]{position:relative!important}
+treo-feed[data-float]{position:absolute!important;left:10px!important;top:12px!important;max-width:calc(100% - 20px)!important;z-index:4!important}
+[data-treo-filtered]:not([data-treo-filtered="home"])>treo-feed[data-float]{top:44%!important;left:50%!important;transform:translateX(-50%)!important}
+treo-feed[data-float="grid"]{opacity:0!important}
+:hover>treo-feed[data-float="grid"],:focus-within>treo-feed[data-float="grid"],[data-treo-filtered]>treo-feed[data-float="grid"]{opacity:1!important}
+`);
+
+  let palette = "";
+  function createPanel() {
+    const host = el("treo-feed");
+    const root = host.attachShadow({ mode: debug ? "open" : "closed" });
+    const look = el("style", "", palette);
+    const wrap = el("div", "wrap");
+    root.append(look, el("style", "", css), wrap);
+    for (const event of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "keydown", "keyup", "keypress", "contextmenu"]) {
+      root.addEventListener(event, e => e.stopPropagation());
+    }
+    return { host, wrap, look };
+  }
+  let modal = null;
+
+  function openPanel({ post, edits } = {}) {
+    if (!document.documentElement) return;
+    modal?.dialog.close();
+    palette = window.__treoUiVars?.() || palette;
+    const panel = createPanel();
+    const dialog = panel.dialog = el("dialog");
+    modal = panel;
+    panel.wrap.append(dialog);
+    const header = el("header"), main = el("main"), footer = el("footer");
+    const mark = el("div", "mark"), title = el("div", "grow");
+    mark.append(icon("tune"));
+    const heading = edits ? "Review suggestions" : "Your feed";
+    dialog.setAttribute("aria-label", heading);
+    title.append(el("h2", "", heading), el("p", "", "Treogram only · Home, Reels and Explore"));
+    header.append(mark, title, button("Close", "close", () => dialog.close(), "", true));
+    dialog.append(header, main, footer);
+    dialog.onclose = () => {
+      panel.host.remove();
+      if (modal === panel) modal = null;
+    };
+    dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+    const section = heading => {
+      const n = el("section");
+      if (heading) n.append(el("h3", "", heading));
+      main.append(n);
+      return n;
+    };
+    function checkbox(name, value, update) {
+      const label = el("label", "line");
+      const input = el("input");
+      input.type = "checkbox";
+      input.checked = value;
+      input.onchange = () => update(input.checked);
+      label.append(el("span", "grow", name), input);
+      return label;
+    }
+    if (edits) {
+      const review = section();
+      review.append(el("p", "", "Choose what to add. Existing rules stay in place."));
+      for (const kind of TOPICS) {
+        const group = edits.filter(e => e.kind === kind);
+        if (!group.length) continue;
+        review.append(el("div", "subhead", SECTIONS[kind]));
+        for (const edit of group) {
+          edit.enabled = true;
+          review.append(checkbox(edit.topic, true, checked => { edit.enabled = checked; }));
+        }
+      }
+      if (!edits.length) review.append(el("p", "msg", "There are no new topics to add."));
+      footer.append(el("div", "grow"), button("Cancel", null, () => dialog.close()));
+      if (edits.length) footer.append(button("Apply selected", null, () => {
+        let count = 0;
+        for (const edit of edits) {
+          if (edit.enabled && !TOPICS.some(k => state[k].includes(edit.topic)) && addRule(state, edit.kind, edit.topic)) count++;
+        }
+        dialog.close();
+        if (count) save(count + (count === 1 ? " topic added" : " topics added") + (state.enabled ? "" : " · Feed controls paused"));
+        else toast("No topics added");
+      }, "primary"));
+    } else {
+      const status = el("p", "msg");
+      status.setAttribute("role", "status");
+      const report = message => {
+        status.textContent = transient ? "Changes only last until reload. Local storage is unavailable." : message;
+      };
+      const onChange = (key, value) => { state[key] = value; save(); report("Changes saved."); };
+      const group = section();
+      const form = el("form", "tools");
+      const kind = el("select"), input = el("input");
+      kind.setAttribute("aria-label", "Rule type");
+      for (const k of RULES) kind.add(new Option(SECTIONS[k], k));
+      input.type = "text";
+      input.autocomplete = "off";
+      input.maxLength = 500;
+      function hint() {
+        input.placeholder = kind.value === "blocked" ? "@username" : "Word, phrase or #tag";
+        input.setAttribute("aria-label", input.placeholder);
+      }
+      hint();
+      kind.onchange = () => { hint(); input.focus(); };
+      const add = el("button", "primary", "Add");
+      add.type = "submit";
+      form.append(kind, input, add);
+      const rules = el("div");
+      group.append(form, status, rules);
+
+      function renderRules() {
+        rules.replaceChildren();
+        for (const k of RULES) {
+          if (!state[k].length) continue;
+          const name = el("div", "subhead");
+          name.append(icon(k), SECTIONS[k]);
+          const pills = el("div", "pills");
+          for (const value of state[k]) {
+            const label = (k === "blocked" ? "@" : "") + value;
+            const chip = button(label, "close", () => {
+              state[k] = state[k].filter(item => item !== value);
+              save();
+              report("Rule removed.");
+              renderRules();
+              input.focus();
+            }, "chip remove");
+            chip.title = "Remove " + label;
+            chip.setAttribute("aria-label", chip.title);
+            pills.append(chip);
+          }
+          rules.append(name, pills);
+        }
+      }
+      function addValues(key, raw) {
+        const invalid = raw.split(",").filter(v => v.trim() && !addRule(state, key, v));
+        save();
+        renderRules();
+        report(!raw.trim() ? "Enter a rule." : invalid.length ?
+          "Remaining entries are duplicates, invalid or exceed the " + LIMIT + " rules per list." :
+          (state.enabled ? "Saved for this profile." : "Saved. Turn on filtering below to apply."));
+        return invalid.join(", ");
+      }
+      form.onsubmit = e => {
+        e.preventDefault();
+        input.value = addValues(kind.value, input.value);
+        input.focus();
+      };
+      report("Separate entries with commas. Click a rule to remove it.");
+      renderRules();
+
+      if (post) {
+        const context = el("section");
+        main.prepend(context);
+        const actions = el("div", "tools");
+        if (state.enabled) actions.append(
+          button("Super like", "more", () => { dialog.close(); vote(post, 1); }),
+          button("Super dislike", "less", () => { dialog.close(); vote(post, -1); }));
+        if (post.user && !state.blocked.includes(post.user)) actions.append(button("Block @" + post.user, "blocked", () => {
+          if (addRule(state, "blocked", post.user)) {
+            dialog.close();
+            save(state.enabled ? "Account blocked in Treogram · Unblock in Your feed" : "Account saved · Feed controls paused");
+          } else report("Your block list is full.");
+        }, "danger"));
+        context.append(actions);
+        if (post.tags.length) {
+          context.append(el("p", "msg", "Hide a topic from this post"));
+          const pills = el("div", "pills");
+          for (const tag of post.tags) {
+            const chip = button(tag, "hide", () => { if (!addValues("hide", tag)) chip.remove(); }, "chip");
+            chip.setAttribute("aria-label", "Hide " + tag);
+            pills.append(chip);
+          }
+          context.append(pills);
+        }
+      }
+
+      const options = section("Feed controls");
+      for (const [key, name] of [["enabled", "Apply my filters and feedback"], ["controls", "Show controls on posts"],
+        ["ads", "Hide sponsored posts"], ["suggestions", "Hide suggested posts"]]) {
+        options.append(checkbox(name, state[key], value => onChange(key, value)));
+      }
+      const line = el("label", "line"), variety = el("select");
+      for (const [value, name] of [[35, "Strong"], [65, "Balanced"], [100, "Highlight only"]]) {
+        variety.add(new Option(name, String(value)));
+      }
+      variety.value = String(state.variety);
+      variety.onchange = () => onChange("variety", Number(variety.value));
+      line.append(el("span", "grow", "Super like strength"), variety);
+      options.append(line, el("p", "msg", "Super likes highlight related posts. Strong folds about two in three unrelated posts, Balanced folds one in three. Super dislikes leave about one in ten similar posts visible."));
+      const history = el("details");
+      function renderHistory() {
+        history.replaceChildren(el("summary", "", "Recent feedback (" + state.votes.length + ")"));
+        history.append(el("p", "", "The last 100 votes guide your feed on this device. Remove a vote to undo it."));
+        for (const v of state.votes) {
+          const row = el("div", "line");
+          row.append(icon(v.dir === 1 ? "more" : "less"), el("span", "grow", [v.user ? "@" + v.user : "", ...v.tags].filter(Boolean).join(" · ") || "This post only"),
+            button("Undo", null, () => {
+              state.votes = state.votes.filter(vote => vote !== v);
+              save();
+              renderHistory();
+            }));
+          history.append(row);
+        }
+        if (state.votes.length) history.append(button("Clear feedback", null, event => {
+          const b = event.currentTarget;
+          if (b.dataset.confirm) {
+            state.votes = [];
+            save();
+            renderHistory();
+          } else {
+            b.dataset.confirm = "true";
+            b.textContent = "Clear all votes?";
+            b.setAttribute("aria-label", b.textContent);
+          }
+        }));
+      }
+      renderHistory();
+      options.append(history);
+      footer.append(el("p", "grow", "Matches detected captions, tags and accounts. Instagram’s recommendations stay unchanged."), button("Done", null, () => dialog.close(), "primary"));
+    }
+    document.documentElement.append(panel.host);
+    dialog.showModal();
+  }
+
+  // Collect metadata without relying on Instagram's frequently changing class names.
+  const ARTICLE = 'article,[role="article"]';
+  const EXCLUDED = '[role="dialog"],[aria-modal="true"],aside,nav,[role="navigation"],[aria-label^="Messages in conversation"]';
+  const META_PAGE = /^(?:accounts|about|activity|api|challenge|developer|direct|download|explore|feed|legal|p|privacy|reel|reels|stories|tags|tv|web)$/;
+  function linkPath(anchor) {
+    try {
+      const u = new URL(anchor.getAttribute("href"), testing ? "https://www.instagram.com/" : location.href);
+      if (u.protocol === "https:" && /^(?:www\.)?instagram\.com$/i.test(u.hostname)) return u.pathname;
+    } catch (_) {}
+    return "";
+  }
+  const shortcode = path => /^\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]+)\/?$/.exec(path)?.[1] || "";
+  function author(path) {
+    const name = handle(/^\/([\w.]+)(?:\/(?:p|reels?|tv)\/[\w-]+)?\/?$/.exec(path)?.[1]);
+    return META_PAGE.test(name) ? "" : name;
+  }
+  let nextFallback = Date.now();
+  const fallbackIds = new WeakMap();
+  function metadata(node) {
+    const path = node.matches("a[href]") ? linkPath(node) : "";
+    let user = author(path), key = shortcode(path);
+    for (const link of node.querySelectorAll("a[href]")) {
+      const path = linkPath(link);
+      if (!key) key = shortcode(path);
+      if (!user && !link.closest('footer,[role="comment"]')) user = author(path);
+      if (key && user) break;
+    }
+    const text = [], caption = [];
+    let ad = !!node.querySelector('[aria-label="Sponsored" i]');
+    let suggestion = !!node.querySelector('[aria-label="Suggested for you" i]');
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let leaf, count = 0; count < 180 && (leaf = walker.nextNode()); count++) {
+      const value = clean(leaf.nodeValue.slice(0, 2200));
+      if (!value || leaf.parentElement.closest('svg,script,style,textarea,[contenteditable],time,[role="comment"]')) continue;
+      if (value === "sponsored" || /^paid partnership(?: with |$)/.test(value)) ad = true;
+      if (value === "suggested for you" || /^because you follow(?: |$)/.test(value)) suggestion = true;
+      text.push(value);
+      if (value !== user && !leaf.parentElement.closest('header,footer,button,[role="button"]')) caption.push(value);
+    }
+    for (const image of node.querySelectorAll("img[alt],video[aria-label]")) {
+      const alt = clean((image.alt || image.getAttribute("aria-label") || "").slice(0, 1000));
+      if (!alt || /profile picture/.test(alt)) continue;
+      if (!user) user = handle(/^(?:photo|video|reel) by ([\w.]+) (?:on|in|with) /.exec(alt)?.[1]);
+      text.push(alt);
+      if (!caption.length && !/^(photo|video|reel) by /.test(alt)) caption.push(alt);
+    }
+    const combined = text.join(" ").slice(0, 7000);
+    const tags = signals(caption.join(" ") || combined).filter(t => t !== user);
+    if (!key) {
+      const media = node.querySelector("video") || node.querySelector('img:not([alt*="profile picture" i])');
+      const file = (media?.poster || media?.src || "").split("?")[0].split("/").pop();
+      const date = node.querySelector("time[datetime]")?.dateTime;
+      // A lazy-loaded tile with no shortcode, timestamp or media yet must not
+      // accidentally inherit a previous vote on a different empty tile.
+      if (!file && !date && !fallbackIds.has(node)) fallbackIds.set(node, ++nextFallback);
+      key = [user, date || file || fallbackIds.get(node), ...tags].join("|");
+    }
+    return { id: hash(key).toString(36), user, tags, ad, suggestion, text: combined };
+  }
+
+  function candidates() {
+    const posts = new Map();
+    const path = location.pathname;
+    const home = path === "/";
+    const explore = /^\/explore\/?$/.test(path);
+    const reels = /^\/reels(?:\/[\w-]+)?\/?$/.test(path);
+    if (!home && !explore && !reels) return posts;
+    for (const node of document.querySelectorAll(ARTICLE)) {
+      if (node.closest(EXCLUDED) || node.parentElement?.closest(ARTICLE)) continue;
+      if (node.querySelector("video,img,a[href]")) posts.set(node, reels ? "reel" : "home");
+    }
+    if (explore) {
+      for (const link of document.querySelectorAll('main a[href],[role="main"] a[href]')) {
+        if (!link.closest(ARTICLE + "," + EXCLUDED) && shortcode(linkPath(link)) && link.querySelector("img,video")) posts.set(link, "grid");
+      }
+    }
+    if (reels) {
+      for (const video of document.querySelectorAll('main video,[role="main"] video')) {
+        if (video.srcObject || video.closest(ARTICLE + "," + EXCLUDED)) continue;
+        // Reel cards sometimes lack an article. Stop before the shared reel scroller.
+        for (let n = video.parentElement; n && !n.matches('main,[role="main"],body'); n = n.parentElement) {
+          if (n.querySelectorAll("video").length !== 1) break;
+          if ([...n.querySelectorAll("a[href]")].some(a => author(linkPath(a)))) {
+            posts.set(n, "reel");
+            break;
+          }
+        }
+      }
+    }
+    return posts;
+  }
+
+  function vote(post, dir) {
+    castVote(state, post, dir);
+    const applied = state.votes.some(v => v.id === post.id);
+    const topic = post.tags[0] || (post.user && "@" + post.user);
+    const message = !applied ? "Feedback removed" : !topic ? (dir > 0 ? "Post highlighted" : "Post hidden") :
+      (dir > 0 ? "Showing more like " : "Showing much less like ") + topic;
+    save(message + " in Treogram");
+  }
+
+  const cards = new Map();
+  function unmark(node, card) {
+    node.removeAttribute("data-treo-filtered");
+    node.removeAttribute("data-treo-position");
+    card.host.remove();
+    cards.delete(node);
+  }
+  const pause = video => { if (!video.paused && !video.srcObject) video.pause(); };
+  document.addEventListener("play", e => {
+    if (e.target.tagName === "VIDEO" && e.target.closest("[data-treo-filtered]")) pause(e.target);
+  }, true);
+
+  function render(node, layout, card) {
+    const p = card.post;
+    const result = decide(state, p);
+    const canReveal = ["other", "less", "suggestion", "ad", "hide"].includes(result);
+    const hidden = REASONS[result] && !(canReveal && card.shown === result);
+    const mini = layout !== "home", grid = layout === "grid";
+    const download = typeof window.__treoSavePost === "function";
+    if (!hidden && !state.controls) { unmark(node, card); return; }
+    if (hidden) {
+      for (const video of node.querySelectorAll("video")) pause(video);
+    }
+    if (!card.host.isConnected) node.append(card.host);
+    const signature = [p.id, result, !!hidden, state.enabled, download].join(":");
+    if (card.signature === signature) return;
+    card.signature = signature;
+    if (hidden) node.setAttribute("data-treo-filtered", layout);
+    else node.removeAttribute("data-treo-filtered");
+    const row = el("div", hidden ? "row hidden" : "row");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Treogram feed controls");
+    if (hidden) {
+      row.append(icon(result === "blocked" ? "blocked" : "hide"));
+      if (!grid) row.append(el("span", "reason", REASONS[result]));
+      if (result === "disliked") row.append(button("Undo", null, () => vote(p, -1)));
+      if (canReveal) row.append(button(grid ? "Show" : "Show once", null, () => {
+        card.shown = result;
+        render(node, layout, card);
+      }));
+    } else {
+      if (state.enabled && !grid) {
+        const up = button("Super like", "more", () => vote(card.post, 1), "vote", mini);
+        up.title = "Super like · Show more like this in Treogram";
+        up.setAttribute("aria-pressed", String(result === "liked"));
+        const down = button("Super dislike", "less", () => vote(card.post, -1), "vote", mini);
+        down.title = "Super dislike · Show much less like this in Treogram";
+        row.append(up, down);
+      }
+      row.append(el("span", "grow"));
+      if (result === "match") {
+        const match = el("span", "hit");
+        match.append(icon("more"));
+        match.title = "Matches your feed preferences";
+        row.append(match);
+      }
+      if (!grid && download) row.append(button("Download media", "download", () => window.__treoSavePost(node), "", true));
+    }
+    row.append(button(hidden ? "Manage filters" : "Tune feed", "tune", () => openPanel(hidden ? {} : { post: card.post }), "", true));
+    card.wrap.replaceChildren(row);
+  }
+
+  let timer = 0, previousPath;
+  function refresh(force = false) {
+    clearTimeout(timer);
+    timer = 0;
+    if (!document.documentElement) return;
+    if (!pageCss.isConnected) document.documentElement.append(pageCss);
+    const posts = candidates();
+    previousPath = location.pathname;
+    for (const [node, card] of cards) {
+      if (posts.get(node) !== card.layout) unmark(node, card);
+    }
+    if (!posts.size && !modal) return;
+    palette = window.__treoUiVars?.() || palette;
+    if (modal && modal.look.textContent !== palette) modal.look.textContent = palette;
+    // Read layout once per batch before mounting overlays in a large Explore grid.
+    const staticNodes = new Set();
+    for (const [node, layout] of posts) {
+      if (layout !== "home" && !cards.has(node) && getComputedStyle(node).position === "static") staticNodes.add(node);
+    }
+    for (const [node, layout] of posts) {
+      let card = cards.get(node);
+      if (!card) {
+        card = createPanel();
+        card.layout = layout;
+        if (layout !== "home") {
+          if (staticNodes.has(node)) node.setAttribute("data-treo-position", "");
+          card.host.dataset.float = layout;
+          card.wrap.classList.add("float");
+        }
+        cards.set(node, card);
+      }
+      if (card.look.textContent !== palette) card.look.textContent = palette;
+      if (card.dirty || !card.post) {
+        const next = metadata(node);
+        if (card.post?.id !== next.id) card.shown = "";
+        card.post = next;
+        card.dirty = false;
+      } else if (!force && card.host.isConnected) continue;
+      if (force) card.shown = "";
+      render(node, layout, card);
+    }
+  }
+
+  function schedule() {
+    if (!timer && !document.hidden) {
+      const filtering = state.enabled && (state.blocked.length || state.hide.length || state.ads || state.suggestions);
+      timer = setTimeout(() => refresh(), filtering ? 16 : 70);
+    }
+  }
+  new MutationObserver(records => {
+    if (location.pathname === previousPath && !cards.size && !modal && !/^\/(?:explore|reels|$)/.test(previousPath)) return;
+    for (const r of records) {
+      let node = r.target;
+      while (node && !cards.has(node)) node = node.parentNode;
+      if (node) cards.get(node).dirty = true;
+    }
+    schedule();
+  }).observe(document, {
+    subtree: true, childList: true, characterData: true, attributes: true,
+    attributeFilter: ["href", "alt", "src", "poster", "aria-label"],
+  });
+  window.addEventListener("popstate", schedule);
+  window.navigation?.addEventListener("navigatesuccess", schedule);
+  document.addEventListener("visibilitychange", schedule);
+  window.addEventListener("storage", event => {
+    if (event.key === STORAGE || event.key === null) {
+      state = load();
+      modal?.dialog.close();
+      refresh(true);
+    }
+  });
+
+  window.__treoFeed = Object.freeze({
+    open: () => openPanel(),
+    topics: () => Object.fromEntries(TOPICS.map(k => [k, state[k].slice(0, 24)])),
+    review: data => openPanel({ edits: proposed(state, data) }),
+    clear() {
+      modal?.dialog.close();
+      state = readState();
+      try { localStorage.removeItem(STORAGE); transient = false; }
+      catch (_) { transient = true; toast("Couldn’t clear local storage"); }
+      refresh(true);
+    },
+  });
+  refresh();
+})();

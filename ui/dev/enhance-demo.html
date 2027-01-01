@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enhance demo • Instagram</title>
+<!--
+  Local test page for ui/enhance.js (and the theme plumbing in ui/instagram.js).
+  Open it straight from disk: file:///D:/Treogram/ui/dev/enhance-demo.html
+  It fakes the parts of Instagram the enhancements touch: a left nav with /reels/ and
+  /explore/ links, a /direct/t/<id>/ thread with a Lexical-like composer and a message list,
+  videos, links and images. Navigation is a tiny pushState "router", like Instagram's SPA.
+  Messages to the hub are logged on the right instead of going to Treogram.
+  Don't reload after navigating: the fake paths don't exist on disk (use "Back to demo").
+-->
+<style>
+  :root { --ig-primary-background: 255, 255, 255; --ig-primary-text: 0, 0, 0; --ig-separator: 219, 219, 219; --ig-secondary-text: 115, 115, 115; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; background: rgb(var(--ig-primary-background)); color: rgb(var(--ig-primary-text)); display: grid; grid-template-columns: 180px 1fr 360px; }
+  nav { border-right: 1px solid rgb(var(--ig-separator)); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; height: 100vh; }
+  nav a { display: block; padding: 8px 10px; border-radius: 6px; color: inherit; text-decoration: none; }
+  nav a:hover { background: rgba(128,128,128,.12); }
+  main { height: 100vh; overflow: auto; padding: 16px 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .muted { color: rgb(var(--ig-secondary-text)); font-size: 12px; }
+  .thread { border: 1px solid rgb(var(--ig-separator)); border-radius: 8px; margin: 12px 0; display: flex; flex-direction: column; height: 360px; }
+  .thread header { padding: 10px 14px; border-bottom: 1px solid rgb(var(--ig-separator)); font-weight: 600; }
+  .msgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { max-width: 70%; padding: 7px 12px; border-radius: 16px; background: rgba(128,128,128,.18); align-self: flex-start; }
+  .msg.me { align-self: flex-end; background: #3797f0; color: #fff; }
+  .composer-row { border-top: 1px solid rgb(var(--ig-separator)); padding: 8px 10px; }
+  [role="textbox"] { min-height: 36px; padding: 8px 12px; border: 1px solid rgb(var(--ig-separator)); border-radius: 18px; outline: none; }
+  [role="textbox"] p { margin: 0; }
+  .media { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+  video { width: 320px; height: 220px; background: #111; border-radius: 6px; }
+  .cards { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+  aside { border-left: 1px solid rgb(var(--ig-separator)); height: 100vh; display: flex; flex-direction: column; font-size: 12px; }
+  .ctl { padding: 10px; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid rgb(var(--ig-separator)); }
+  .ctl b { width: 100%; margin-top: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: rgb(var(--ig-secondary-text)); }
+  .ctl button { font: inherit; padding: 4px 8px; border: 1px solid rgb(var(--ig-separator)); background: transparent; color: inherit; border-radius: 5px; cursor: pointer; }
+  #log { flex: 1; overflow: auto; margin: 0; padding: 8px 10px; font: 11px/1.45 Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  #where { font: 11px Consolas, monospace; padding: 6px 10px; border-bottom: 1px solid rgb(var(--ig-separator)); }
+</style>
+<script>
+  // What Treogram injects before the scripts (docs/v2-spec.md, "Main Instagram page").
+  window.__TREO_ROLE = "main";
+  window.__TREO_HIDE_NAV = false;
+  window.__TREO_DEBUG = true; // exposes the (closed) shadow root as window.__treoShadow for inspection
+  window.__TREO_LOOK = {
+    themeId: "instagram", theme: null,
+    font: "system", fontStack: "\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif",
+    fontEverywhere: false, density: "comfortable", radius: 6, uiScale: 100,
+    reducedMotion: false, colorblind: "none", highContrast: false, underlineLinks: false,
+    chatBg: { kind: "none", value: "", dim: 30, image: null },
+    focusMode: false, messagesOnly: false, hideNav: false,
+    drafts: true, customMenu: true,
+    menuItems: ["copy", "paste", "copyLink", "openBrowser", "bookmark", "pip", "speed", "emoji", "copyImage", "reload"],
+    videoControls: true, videoSpeed: 100,
+    // config::ACTIONS defaults, combo → action id
+    keys: {
+      "Ctrl+K": "palette", "Ctrl+,": "settings", "Ctrl+Shift+K": "search", "Ctrl+Shift+F": "focus",
+      "Ctrl+Shift+M": "messagesOnly", "Ctrl+D": "bookmark", "Ctrl+Shift+P": "pip", "Ctrl+E": "emoji",
+      "Ctrl+B": "sidebar", "Ctrl+Shift+D": "dnd", "Ctrl+Shift+Space": "media", "Alt+1": "home",
+      "Alt+2": "reels", "Alt+3": "explore", "Alt+4": "inbox", "Alt+5": "profile", "Ctrl+Shift+T": "theme",
+    },
+  };
+  // A fresh start each time (?keep keeps the stored look/drafts from the last visit).
+  if (!/[?&]keep\b/.test(location.search)) {
+    try { for (const k of Object.keys(localStorage)) if (/^treogram-/.test(k)) localStorage.removeItem(k); sessionStorage.clear(); } catch (_) {}
+  }
+  window.__demoLog = [];
+  window.ipc = {
+    postMessage(s) {
+      const m = JSON.parse(s);
+      window.__demoLog.push(m);
+      const pre = document.getElementById("log");
+      if (!pre || ((m.type === "page" || m.type === "inbox" || m.type === "typing") && !window.__demoVerbose)) return;
+      pre.textContent = JSON.stringify(m) + "\n" + pre.textContent;
+    },
+  };
+</script>
+<script src="../themes.js"></script>
+<script src="../instagram.js"></script>
+<script src="../enhance.js"></script>
+<script src="../enhance.js"></script><!-- injected twice on purpose: must be a no-op -->
+</head>
+<body>
+<nav>
+  <strong style="padding:8px 10px">Instagram (fake)</strong>
+  <a href="/">Home</a>
+  <a href="/reels/">Reels</a>
+  <a href="/explore/">Explore</a>
+  <a href="/direct/inbox/">Messages</a>
+  <a href="/direct/t/123/">Chat: Test</a>
+  <a href="/direct/t/456/">Chat: Other</a>
+  <a href="/testuser/">Profile</a>
+  <a href="/testuser/reels/">Profile reels tab</a>
+</nav>
+<main role="main">
+  <h1 id="title">Treogram enhance.js demo</h1>
+  <div class="muted">Path: <span id="path"></span>. Try Ctrl+K, Ctrl+E (in the composer), right-click, hover a video.</div>
+
+  <div class="thread" id="thread">
+    <header id="who">Test</header>
+    <div class="msgs" id="msgs" aria-label="Messages in conversation with Test" role="grid"></div>
+    <div class="composer-row">
+      <div id="composer" contenteditable="true" role="textbox" aria-label="Message" spellcheck="true"><p><br></p></div>
+    </div>
+  </div>
+
+  <div class="media">
+    <video id="v1" playsinline muted loop></video>
+    <video id="v2" playsinline muted></video>
+    <video id="v3" title="no source"></video>
+  </div>
+
+  <div class="cards">
+    <a href="https://example.com/some/page">External link (example.com)</a>
+    <a href="https://l.instagram.com/?u=https%3A%2F%2Fexample.org%2Fwrapped&e=x">l.instagram.com wrapped link</a>
+    <a href="/someone/">Internal profile link</a>
+    <img id="img" alt="demo image" width="120" height="80">
+    <input type="text" placeholder="A plain text input" style="padding:6px 8px">
+  </div>
+  <p>Select some of this text and right-click to see Copy. Shift+right-click shows the native menu.</p>
+</main>
+<aside>
+  <div id="where"></div>
+  <div class="ctl">
+    <b>Palette / misc</b>
+    <button id="b-pal">__treoPalette.open(demoItems)</button>
+    <button id="b-toast">__treoToast</button>
+    <button id="b-media">__treoMedia("toggle")</button>
+    <button id="b-verbose">verbose log</button>
+    <b>Looks (__treoApply)</b>
+    <button data-look="ig">theme null</button>
+    <button data-look="dark">dark (Midnight)</button>
+    <button data-look="light">light custom</button>
+    <button data-look="hc">high contrast</button>
+    <button data-look="rm">reduced motion</button>
+    <button data-look="font">font everywhere</button>
+    <button data-look="ul">underline links</button>
+    <button data-look="focus">focus mode</button>
+    <button data-look="msgs">messages-only</button>
+    <button data-look="dots">chat bg dots</button>
+    <button data-look="waves">chat bg waves</button>
+    <button data-look="img">chat bg image</button>
+    <button data-look="color">chat bg colour</button>
+    <button data-look="speed">video speed 150</button>
+    <button data-look="nomenu">custom menu off</button>
+    <button data-look="reset">reset look</button>
+    <b>Navigation (pushState)</b>
+    <button data-go="/direct/t/123/">/direct/t/123/</button>
+    <button data-go="/direct/t/456/">/direct/t/456/</button>
+    <button data-go="/reels/">/reels/</button>
+    <button data-go="/explore/">/explore/</button>
+    <button data-go="/someone/">/someone/</button>
+    <button id="b-back">history.back()</button>
+    <button id="b-home">Back to demo</button>
+  </div>
+  <pre id="log"></pre>
+</aside>
+<script>
+(() => {
+  const DEMO = location.pathname;
+  const $ = (id) => document.getElementById(id);
+  const msgs = $("msgs"), composer = $("composer");
+  const THREADS = { "123": "Test", "456": "Other" };
+  const history_ = { "123": ["hey!", "how are you?"], "456": ["did you see the reel?"] };
+
+  // ---- tiny SPA router (Instagram navigates with history.pushState too)
+  function render() {
+    const p = location.pathname;
+    $("path").textContent = p;
+    $("where").textContent = "location.pathname = " + p;
+    const m = /^\/direct\/t\/(\w+)\//.exec(p);
+    const id = m ? m[1] : "123";
+    const name = THREADS[id] || "Test";
+    $("who").textContent = name;
+    msgs.setAttribute("aria-label", "Messages in conversation with " + name);
+    // Like React: a new thread gets a fresh, empty composer.
+    if (render.last !== id) {
+      render.last = id;
+      composer.innerHTML = "<p><br></p>";
+      msgs.textContent = "";
+      for (let i = 0; i < 14; i++) for (const t of history_[id]) addMsg(t + " (" + i + ")", i % 3 === 0);
+    }
+    document.title = (m ? name + " • Direct" : p === DEMO ? "Enhance demo" : p) + " • Instagram";
+  }
+  function addMsg(text, me) {
+    const d = document.createElement("div");
+    d.className = "msg" + (me ? " me" : "");
+    d.textContent = text;
+    msgs.appendChild(d);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+  function nav(p) { history.pushState(null, "", p); render(); }
+  window.__demoNav = nav;
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href^='/']");
+    if (!a || e.defaultPrevented || e.button !== 0) return;
+    e.preventDefault();
+    nav(a.getAttribute("href"));
+  });
+  addEventListener("popstate", render);
+
+  // Enter sends (and the editor empties without an input event, like Lexical).
+  composer.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    e.preventDefault();
+    const t = Array.from(composer.querySelectorAll(":scope > p"), (p) => p.textContent).join("\n").trim();
+    if (!t) return;
+    addMsg(t, true);
+    composer.innerHTML = "<p><br></p>";
+  });
+
+  // ---- media: a short generated clip (canvas → MediaRecorder → blob URL), and an image
+  function makeImage() {
+    const c = document.createElement("canvas");
+    c.width = 240; c.height = 160;
+    const g = c.getContext("2d");
+    const gr = g.createLinearGradient(0, 0, 240, 160);
+    gr.addColorStop(0, "#f58529"); gr.addColorStop(1, "#8134af");
+    g.fillStyle = gr; g.fillRect(0, 0, 240, 160);
+    g.fillStyle = "#fff"; g.font = "bold 28px sans-serif"; g.fillText("demo", 80, 90);
+    return c;
+  }
+  $("img").src = makeImage().toDataURL("image/png");
+  async function makeClip() {
+    const c = document.createElement("canvas");
+    c.width = 320; c.height = 220;
+    const g = c.getContext("2d");
+    const stream = c.captureStream(30);
+    const rec = new MediaRecorder(stream, { mimeType: "video/webm" });
+    const chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    let f = 0;
+    const draw = setInterval(() => {
+      f++;
+      g.fillStyle = `hsl(${(f * 4) % 360} 60% 35%)`; g.fillRect(0, 0, 320, 220);
+      g.fillStyle = "#fff"; g.font = "bold 40px sans-serif"; g.fillText((f / 30).toFixed(1) + "s", 100, 125);
+    }, 33);
+    rec.start();
+    await new Promise((r) => setTimeout(r, 3000));
+    rec.stop();
+    await new Promise((r) => (rec.onstop = r));
+    clearInterval(draw);
+    return URL.createObjectURL(new Blob(chunks, { type: "video/webm" }));
+  }
+  makeClip().then((url) => {
+    for (const id of ["v1", "v2"]) {
+      const v = $(id);
+      v.src = url;
+      // MediaRecorder webm has no duration until it is seeked to the end once.
+      v.addEventListener("loadedmetadata", function fix() {
+        if (v.duration === Infinity) { v.currentTime = 1e6; v.addEventListener("timeupdate", () => { v.currentTime = 0; }, { once: true }); }
+        v.removeEventListener("loadedmetadata", fix);
+      });
+    }
+    $("v1").play().catch(() => {});
+  }).catch((e) => console.warn("clip failed", e));
+
+  // ---- controls
+  const demoItems = [
+    { kind: "go", value: "/", title: "Home", group: "Go to" },
+    { kind: "go", value: "/direct/inbox/", title: "Messages", group: "Go to" },
+    { kind: "go", value: "/reels/", title: "Reels", group: "Go to" },
+    { kind: "go", value: "/explore/", title: "Explore", group: "Go to" },
+    { kind: "chat", value: "Test", title: "Test", sub: "how are you?", group: "Chats" },
+    { kind: "chat", value: "Other", title: "Other", sub: "did you see the reel?", group: "Chats" },
+    { kind: "chat", value: "Sami Kallio", title: "Sami Kallio", sub: "see you tomorrow", group: "Chats" },
+    { kind: "bookmark", value: "/p/abc123/", title: "Saved recipe post", group: "Bookmarks" },
+    { kind: "theme", value: "midnight", title: "Midnight", group: "Themes" },
+    { kind: "theme", value: "sakura", title: "Sakura", group: "Themes" },
+    { kind: "account", value: "p2", title: "Work account", group: "Accounts" },
+  ].concat(Object.entries({ settings: "Open settings", focus: "Toggle Focus mode", messagesOnly: "Toggle Messages-only mode",
+    bookmark: "Bookmark this page", pip: "Picture in picture", emoji: "Emoji picker", sidebar: "Compact / expanded sidebar",
+    theme: "Next theme", search: "Search Instagram" }).map(([value, title]) => ({ kind: "action", value, title, group: "Commands" })));
+  window.__demoItems = demoItems;
+  $("b-pal").onclick = () => window.__treoPalette.open(demoItems);
+  $("b-toast").onclick = () => window.__treoToast("Hello from __treoToast");
+  $("b-media").onclick = () => window.__treoMedia("toggle");
+  $("b-verbose").onclick = () => { window.__demoVerbose = !window.__demoVerbose; };
+  $("b-back").onclick = () => history.back();
+  $("b-home").onclick = () => nav(DEMO);
+  for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => nav(b.dataset.go);
+
+  const midnight = TREO_THEMES.find((t) => t.id === "midnight");
+  const lightCustom = { id: "custom-peach", name: "Peach", mode: "light", bg: "#fff7f0", surface: "#ffeedd", hi: "#ffe3cc",
+    btn: "#ffd9bb", press: "#f7c59e", sep: "#f1d2b8", text: "#3d2416", sub: "#8a6450", dim: "#b39282",
+    accent: "#e2551b", accent2: "#c8460f", bubble: "#ffe3cc", ring: "linear-gradient(45deg,#ffd29d,#e2551b)" };
+  let cur = JSON.parse(JSON.stringify(window.__TREO_LOOK));
+  const apply = (patch) => { cur = Object.assign({}, cur, patch); window.__treoApply(cur); };
+  function chatImage() {
+    const c = document.createElement("canvas");
+    c.width = 400; c.height = 300;
+    const g = c.getContext("2d");
+    for (let i = 0; i < 40; i++) { g.fillStyle = `hsl(${i * 9} 70% 60%)`; g.beginPath(); g.arc(Math.random() * 400, Math.random() * 300, 10 + Math.random() * 40, 0, 7); g.fill(); }
+    return c.toDataURL("image/jpeg", 0.8);
+  }
+  const LOOKS = {
+    ig: () => apply({ themeId: "instagram", theme: null }),
+    dark: () => apply({ themeId: "midnight", theme: midnight }),
+    light: () => apply({ themeId: lightCustom.id, theme: lightCustom }),
+    hc: () => apply({ highContrast: !cur.highContrast }),
+    rm: () => apply({ reducedMotion: !cur.reducedMotion }),
+    font: () => apply({ fontEverywhere: !cur.fontEverywhere, fontStack: "Georgia,serif" }),
+    ul: () => apply({ underlineLinks: !cur.underlineLinks }),
+    focus: () => apply({ focusMode: !cur.focusMode }),
+    msgs: () => apply({ messagesOnly: !cur.messagesOnly }),
+    dots: () => apply({ chatBg: { kind: "pattern", value: "dots", dim: 0, image: null } }),
+    waves: () => apply({ chatBg: { kind: "pattern", value: "waves", dim: 20, image: null } }),
+    img: () => apply({ chatBg: { kind: "image", value: "", dim: 40, image: chatImage() } }),
+    color: () => apply({ chatBg: { kind: "color", value: "#2a4d69", dim: 30, image: null } }),
+    speed: () => apply({ videoSpeed: cur.videoSpeed === 150 ? 100 : 150 }),
+    nomenu: () => apply({ customMenu: !cur.customMenu }),
+    reset: () => { cur = JSON.parse(JSON.stringify(window.__TREO_LOOK)); window.__treoApply(cur); },
+  };
+  window.__demoLooks = LOOKS;
+  for (const b of document.querySelectorAll("[data-look]")) b.onclick = () => LOOKS[b.dataset.look]();
+  render();
+})();
+</script>
+</body>
+</html>

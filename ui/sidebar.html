@@ -2,291 +2,439 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Treogram</title>
 <style>
-/* Instagram's own palette, so the sidebar and the page read as one app. */
+/* Treogram sidebar. Every colour is a variable: themes (look.theme), high contrast and the
+   colour-blind modes are applied by setting them on :root from the script below.
+   Defaults = Instagram-like neutrals, following Instagram's own light/dark (data-theme). */
 :root{
-  --bg:#000; --elev:#121212; --hi:#1a1a1a; --btn:#262626; --press:#363636; --sep:#262626;
-  --text:#f5f5f5; --sub:#a8a8a8; --face:#363636; --faceText:#f5f5f5;
-  --blue:#0095f6; --blueHover:#1877f2; --red:#ff3040; --green:#58c322;
+  --bg:#000;--elev:#121212;--hi:#1a1a1a;--btn:#262626;--press:#363636;--sep:#262626;
+  --text:#f5f5f5;--sub:#a8a8a8;--dim:#737373;--accent:#0095f6;--accent2:#1877f2;--bubble:#262626;
   --ring:linear-gradient(45deg,#feda75 0%,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5 100%);
+  --danger:#ff3040;--ok:#58c322;--warn:#f5a524;--onaccent:#fff;
+  --radius:6px;--pad:10px;--row:42px;--av:34px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --shadow:0 10px 28px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2);
   color-scheme:dark;
 }
 @media (prefers-color-scheme: light){
   :root:not([data-theme="dark"]){
-    --bg:#fff; --elev:#fafafa; --hi:#f2f2f2; --btn:#efefef; --press:#dbdbdb; --sep:#dbdbdb;
-    --text:#000; --sub:#737373; --face:#dbdbdb; --faceText:#262626; color-scheme:light;
+    --bg:#fff;--elev:#fafafa;--hi:#f2f2f2;--btn:#efefef;--press:#dbdbdb;--sep:#dbdbdb;
+    --text:#000;--sub:#737373;--dim:#a8a8a8;--bubble:#efefef;--shadow:0 10px 28px rgba(0,0,0,.14);color-scheme:light;
   }
 }
 :root[data-theme="light"]{
-  --bg:#fff; --elev:#fafafa; --hi:#f2f2f2; --btn:#efefef; --press:#dbdbdb; --sep:#dbdbdb;
-  --text:#000; --sub:#737373; --face:#dbdbdb; --faceText:#262626; color-scheme:light;
+  --bg:#fff;--elev:#fafafa;--hi:#f2f2f2;--btn:#efefef;--press:#dbdbdb;--sep:#dbdbdb;
+  --text:#000;--sub:#737373;--dim:#a8a8a8;--bubble:#efefef;--shadow:0 10px 28px rgba(0,0,0,.14);color-scheme:light;
 }
+
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;background:var(--bg)}
-body{color:var(--text);user-select:none;-webkit-font-smoothing:antialiased;
-  font:14px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  border-right:1px solid var(--sep)}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-input{font:inherit;color:var(--text)}
+body{color:var(--text);font:13px/18px var(--font);user-select:none;-webkit-font-smoothing:antialiased;border-right:1px solid var(--sep)}
+html.side-right body{border-right:0;border-left:1px solid var(--sep)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
+button:disabled{cursor:default;opacity:.45}
+input,select{font:inherit;color:var(--text)}
 svg{display:block;flex:none}
 b{font-weight:600}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.num,.n,.badge,.ub,.tm,kbd{font-variant-numeric:tabular-nums}
 
-.shell{height:100%;display:flex;flex-direction:column}
+.app{height:100%;display:flex;flex-direction:column;min-width:0}
 
-/* header */
-.top{display:flex;align-items:center;gap:4px;padding:22px 12px 14px 20px}
-.brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
-.mark{width:28px;height:28px;border-radius:9px;background:var(--ring);display:grid;place-items:center;color:#fff}
-.word{font-size:21px;font-weight:700;letter-spacing:-.5px}
-.icon-btn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--text)}
-.icon-btn:hover{background:var(--hi)}
-.icon-btn:active{opacity:.5}
+/* ── header ── */
+.hd{display:flex;align-items:center;gap:2px;height:48px;padding:0 8px 0 14px;flex:none}
+.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}
+.mark{width:24px;height:24px;border-radius:min(var(--radius),8px);background:var(--accent);color:var(--onaccent);display:grid;place-items:center;flex:none}
+.word{font-size:15px;font-weight:650;letter-spacing:-.015em;white-space:nowrap}
+.ib{position:relative;width:28px;height:28px;border-radius:var(--radius);display:grid;place-items:center;color:var(--sub);flex:none;
+  transition:background-color .14s ease-out,color .14s ease-out}
+.ib:hover{background:var(--hi);color:var(--text)}
+.ib:active{background:var(--press)}
+.ib.on{color:var(--accent);background:var(--hi)}
+.ib.hearts{color:var(--danger)}
+.ib .dotu{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
 
-/* tabs, like Instagram's Primary / General / Requests */
-.tabs{display:flex;border-bottom:1px solid var(--sep);padding:0 12px}
-.tabs button{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;color:var(--sub);border-bottom:1px solid transparent;margin-bottom:-1px}
-.tabs button.on{color:var(--text);border-bottom-color:var(--text)}
-.count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1}
+/* ── search / palette launcher ── */
+.srch{display:flex;align-items:center;gap:8px;width:calc(100% - 20px);height:32px;margin:0 10px 8px;padding:0 6px 0 10px;flex:none;
+  border:1px solid var(--sep);border-radius:var(--radius);background:var(--elev);color:var(--sub);transition:border-color .14s ease-out,color .14s ease-out}
+.srch:hover{border-color:var(--press);color:var(--text)}
+.srch span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+kbd{font:500 10.5px/16px var(--font);padding:0 5px;border:1px solid var(--sep);border-radius:4px;color:var(--dim);white-space:nowrap}
 
-#body{flex:1;min-height:0;overflow-y:auto;padding:8px 0 12px}
-#body::-webkit-scrollbar{width:8px}
-#body::-webkit-scrollbar-thumb{background:var(--btn);border-radius:8px}
-.head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 10px;font-size:16px;font-weight:700}
-.head button{font-size:14px;font-weight:600;color:var(--blue)}
-.head button:hover{color:var(--text)}
+/* ── nav row ── */
+.nav{display:flex;gap:2px;padding:0 6px 6px;border-bottom:1px solid var(--sep);flex:none}
+.nv{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border-radius:var(--radius);
+  color:var(--sub);font-size:10.5px;line-height:13px;transition:background-color .14s ease-out,color .14s ease-out}
+.nv:hover{background:var(--hi);color:var(--text)}
+.nv.on{color:var(--text);font-weight:600}
+.nv.on::after{content:"";position:absolute;left:32%;right:32%;bottom:-7px;height:2px;border-radius:1px;background:var(--text)}
+.nv .lbl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.nv .badge{position:absolute;top:1px;left:calc(50% + 4px)}
 
-/* nav-style rows (same rhythm as Instagram's menu) */
-.nav{padding:0 12px}
-.ni{width:100%;display:flex;align-items:center;gap:16px;height:48px;padding:0 12px;border-radius:8px;text-align:left;font-size:15px}
-.ni:hover{background:var(--hi)}
-.ni:active{opacity:.6}
-.ni.on{font-weight:700}
-.ni .lbl{flex:1}
-.ni .face{width:26px;height:26px;font-size:10px}
+/* ── badges ── */
+.badge,.ub{display:inline-block;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;
+  font:600 10.5px/16px var(--font);letter-spacing:0;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+.ub{box-shadow:none}
 
-/* circle: stories tray */
-.tray{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 0;padding:4px 8px 4px}
-.story{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;min-width:0}
-.ringwrap{position:relative;width:62px;height:62px;border-radius:50%;padding:2px;background:var(--sep)}
-.story.heart .ringwrap{background:var(--ring)}
-.story.on .ringwrap{background:var(--text)}
-.ringin{width:100%;height:100%;border-radius:50%;padding:2px;background:var(--bg)}
-.story .face{width:100%;height:100%;font-size:17px}
-.story .nm{max-width:72px;font-size:12px;line-height:16px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.story .badge{position:absolute;top:-2px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid var(--bg);box-sizing:content-box;line-height:1}
-.story .tools{position:absolute;top:-4px;left:-2px;display:flex;flex-direction:column;gap:3px;opacity:0;transition:opacity .12s}
-.story:hover .tools{opacity:1}
-.tool{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--btn);color:var(--text);box-shadow:0 0 0 2px var(--bg)}
-.tool:hover{background:var(--press)}
-.tool.hearted{color:var(--red)}
-.story.add .ringwrap{background:none;padding:0}
-.story.add .face{background:var(--btn);color:var(--sub)}
-.story.add .plus{position:absolute;right:0;bottom:0;width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;border:2px solid var(--bg)}
+/* ── scroll area & sections ── */
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 0 10px}
+.scroll::-webkit-scrollbar{width:8px}
+.scroll::-webkit-scrollbar-thumb{background:var(--btn);border-radius:8px;border:2px solid var(--bg)}
+.scroll::-webkit-scrollbar-thumb:hover{background:var(--press)}
+.sec{padding-bottom:4px}
+.sec+.sec{border-top:1px solid var(--sep)}
+.sh{display:flex;align-items:center;gap:2px;height:32px;padding:0 8px 0 6px;margin-top:4px}
+.st{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:26px;padding:0 6px;border-radius:var(--radius);
+  font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);transition:color .14s ease-out}
+.st:hover{color:var(--text)}
+.st .chev{transition:transform .16s ease-out;color:var(--dim)}
+.sec.col .st .chev{transform:rotate(-90deg)}
+.st .n{color:var(--dim);letter-spacing:0;font-weight:500}
+.sa{display:flex;align-items:center;gap:2px}
+.sa .ib{width:24px;height:24px}
+.ta{height:24px;padding:0 6px;border-radius:var(--radius);font-size:12px;font-weight:600;color:var(--accent)}
+.ta:hover{background:var(--hi)}
+.sb.anim{animation:sbIn .16s ease-out}
+@keyframes sbIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 
-.face{border-radius:50%;background:var(--face);color:var(--faceText);display:grid;place-items:center;font-weight:600;overflow:hidden;flex:none}
+/* ── faces ── */
+.face{width:var(--av);height:var(--av);border-radius:50%;background:var(--press);color:var(--text);display:grid;place-items:center;
+  font-weight:600;font-size:12px;overflow:hidden;flex:none;letter-spacing:0}
 .face img{width:100%;height:100%;object-fit:cover;display:block}
 
-/* chat list, like Instagram's inbox */
-.search{position:relative;margin:4px 16px 6px}
-.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--sub)}
-.search .inp{width:100%;padding-left:38px;border-radius:10px}
-.listhead{display:flex;align-items:center;justify-content:space-between;padding:12px 20px 6px;font-size:16px;font-weight:700}
-.listhead button{font-size:14px;font-weight:600;color:var(--sub)}
-.listhead button:hover{color:var(--text)}
-.chat{display:flex;align-items:center;gap:12px;padding:8px 20px;cursor:pointer}
-.chat:hover{background:var(--hi)}
+/* ── pinned circle ── */
+.pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:4px 2px;padding:2px 10px 6px}
+.pin{--tile:var(--bg);position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 0 4px;border-radius:var(--radius);cursor:pointer;min-width:0;
+  transition:background-color .14s ease-out}
+.pin:hover{--tile:var(--hi);background:var(--hi)}
+.ring{display:block;width:50px;height:50px;border-radius:50%;padding:2px;background:var(--sep);flex:none}
+.pin.heart .ring{background:var(--ring)}
+.pin.on .ring{background:var(--text)}
+.ringin{display:block;width:100%;height:100%;border-radius:50%;padding:2px;background:var(--tile);transition:background-color .14s ease-out}
+.ringin .face{width:100%;height:100%;font-size:14px}
+.pin .nm{max-width:100%;padding:0 3px;font-size:11.5px;line-height:15px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin.on .nm,.pin.unread .nm{color:var(--text);font-weight:600}
+.pin .badge{position:absolute;top:2px;left:calc(50% + 12px);box-shadow:0 0 0 2px var(--tile)}
+.ptool{position:absolute;top:2px;left:calc(50% - 32px);width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  background:var(--btn);color:var(--sub);box-shadow:0 0 0 2px var(--tile);opacity:0;transition:opacity .12s ease-out}
+.pin:hover .ptool,.pin:focus-within .ptool{opacity:1}
+.ptool:hover{background:var(--press);color:var(--text)}
+.ptool.hearted{color:var(--danger)}
+.pin.add .ring{background:none;border:1.5px dashed var(--press);display:grid;place-items:center;color:var(--dim)}
+.pin.add.can .ring{border-color:var(--accent);color:var(--accent)}
+.pin.add:hover .ring{color:var(--text)}
+
+/* ── generic rows (shortcuts, saved) ── */
+.row{display:flex;align-items:center;gap:10px;min-height:calc(var(--row) - 10px);margin:0 6px;padding:0 4px 0 var(--pad);border-radius:var(--radius);cursor:pointer;
+  transition:background-color .14s ease-out}
+.row:hover{background:var(--hi)}
+.row>svg{color:var(--sub)}
+.row .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rx{width:24px;height:24px;border-radius:var(--radius);display:grid;place-items:center;color:var(--dim);opacity:0;transition:opacity .12s ease-out}
+.row:hover .rx,.row:focus-within .rx{opacity:1}
+.rx:hover{background:var(--press);color:var(--text)}
+.gl{display:flex;align-items:center;gap:6px;padding:6px 16px 2px calc(var(--pad) + 6px);font-size:11px;color:var(--dim)}
+.gl .n{margin-left:auto}
+
+/* ── chats ── */
+.flt{position:relative;margin:0 10px 4px}
+.flt>svg{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+.in{width:100%;height:28px;padding:0 8px;border:1px solid var(--sep);border-radius:var(--radius);background:transparent;color:var(--text);
+  font-size:12.5px;outline:none;transition:border-color .14s ease-out}
+.in:focus{border-color:var(--accent)}
+.in::placeholder{color:var(--dim)}
+.flt .in{padding:0 26px 0 28px}
+.notes-row{display:flex;gap:9px;overflow-x:auto;align-items:flex-end;padding:6px 10px 8px;scrollbar-width:thin;scrollbar-color:transparent transparent}
+.notes-row:hover,.notes-row:focus-within{scrollbar-color:var(--press) transparent}
+.note{flex:0 0 auto;width:72px;display:flex;flex-direction:column;align-items:center;gap:0;cursor:pointer;color:var(--sub)}
+.note:hover{color:var(--text)}
+.note .bub{max-width:72px;min-height:16px;margin-bottom:-7px;position:relative;z-index:1;padding:4px 7px;border-radius:12px 12px 12px 4px;background:var(--bubble);color:var(--text);font-size:11px;line-height:1.3;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;box-shadow:0 1px 0 rgba(0,0,0,.18)}
+.note .bub.add{color:var(--sub)}
+.note:hover .bub,.note:focus-visible .bub{background:var(--press)}
+.note .av{width:46px;height:46px;border-radius:50%;object-fit:cover;background:var(--btn);display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--sub);border:2px solid var(--bg)}
+.note.you .av{border-color:var(--accent)}
+.note .av.ini{letter-spacing:.02em}
+.note .bub .mus{margin-right:3px;color:var(--accent)}
+.note-wrap{position:relative;flex:0 0 auto;display:flex}
+.nmus{position:absolute;right:6px;bottom:20px;z-index:2;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;padding:0;
+  font-size:10px;line-height:1;background:var(--accent);color:#fff;border:2px solid var(--bg);cursor:pointer;opacity:.9}
+.nmus:hover{opacity:1}
+.note.playing .av{border-color:var(--accent);animation:npulse 1.2s ease-in-out infinite}
+@keyframes npulse{50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}}
+/* your note, edited in a pop-up */
+.pop:has(.nf){max-height:calc(100vh - 12px);overflow-y:auto;scrollbar-width:thin}
+.pf.nf{width:286px;padding:8px}
+.nf .ntitle,.nf .nquick,.nf .ntools{display:flex;gap:4px;align-items:center}
+.nf .ntitle,.nf .ntools{justify-content:space-between}
+.nf .ntitle{margin:0 1px 10px;font-size:14px}
+.nf .ntitle small{font-size:11px;color:var(--sub)}
+.nf .nta{display:block;height:76px;padding:10px 12px;resize:none;line-height:18px;text-align:center;border-radius:16px 16px 16px 4px;font-family:inherit;font-size:14px;background:var(--bubble)}
+.nf .nquick{margin:6px 0 10px}
+.nf .nquick button{width:26px;height:26px;border-radius:50%;text-align:center;font-size:15px}
+.nf .nquick button:hover,.nf .nquick button:focus-visible{background:var(--btn)}
+.ncount{margin-left:auto;font-size:11px;color:var(--sub)}
+.nf .ntools{padding-top:8px;font-size:11.5px}
+.nf .ntools button{padding:3px 2px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+.nf .ntools button:hover{color:var(--text)}
+.nf .nsuggestion{padding:8px;margin-top:8px;border:1px solid var(--sep);border-radius:var(--radius)}
+.nf .nsuggestion .ntools{padding:0}
+.nf .nsuggestion textarea{resize:none;padding:0;font:12px/16px var(--font);border:0;width:100%;color:var(--text);background:none}
+.nf .nsuggestion b{font-size:11px}
+.nf .pa .btn{flex:1;text-align:center;height:32px}
+.nadd{width:100%}
+.nsearch{display:flex;gap:6px}
+.nlist{max-height:min(200px,32vh);overflow-y:auto;margin-top:6px;scrollbar-width:thin}
+.nrow,.nchip{width:100%;display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:max(calc(var(--radius) - 2px),0px);text-align:left}
+.nrow:hover,.nrow:focus-visible{background:var(--hi);outline:none}
+.nchip{background:var(--btn)}
+.ncov,.nmi{width:32px;height:32px;flex:none;border-radius:4px;object-fit:cover;background:var(--press);display:grid;place-items:center;color:var(--accent);font-size:14px}
+.ntx{flex:1;min-width:0;display:flex;flex-direction:column}
+.ntx b,.ntx small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ntx b{font-size:12.5px;font-weight:600;color:var(--text)}
+.ntx small{font-size:11px;color:var(--sub)}
+.nx{flex:none;font-size:16px;line-height:1;color:var(--sub)}
+.nmsg{padding:14px 6px;text-align:center;font-size:12px;color:var(--sub)}
+.nst{min-height:16px;margin:10px 2px 0;font-size:12px;line-height:16px;color:var(--sub);overflow-wrap:anywhere}
+.nerr{color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+.note .nm{margin-top:4px;max-width:66px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flt .clr{position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:var(--radius);display:grid;place-items:center;color:var(--dim)}
+.flt .clr:hover{background:var(--hi);color:var(--text)}
+.chat,.act{display:flex;align-items:center;gap:10px;min-height:var(--row);margin:0 6px;padding:3px 8px 3px var(--pad);border-radius:var(--radius);cursor:pointer;
+  transition:background-color .14s ease-out}
+.chat:hover,.act:hover{background:var(--hi)}
 .chat.on{background:var(--btn)}
-.chat .face{width:52px;height:52px;font-size:17px}
-.chat .tx{flex:1;min-width:0}
-.chat .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat .pv{display:flex;gap:4px;color:var(--sub);font-size:12px;line-height:16px;margin-top:2px}
-.chat .pv span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat .pv span:last-child{flex:none}
-.chat.unread .nm{font-weight:700}
-.chat.unread .pv{color:var(--text);font-weight:600}
-.chat .udot{width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none}
+.tx{flex:1;min-width:0}
+.l1,.l2{display:flex;align-items:center;gap:5px;min-width:0}
+.l1 .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.l1 .hrt{color:var(--danger);flex:none}
+.tm{margin-left:auto;padding-left:6px;flex:none;font-size:11px;color:var(--dim)}
+.l2{font-size:12px;line-height:16px;color:var(--sub)}
+.l2 .pv{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat.unread .nm{font-weight:650}
+.chat.unread .l2{color:var(--text)}
+.chat.unread .tm{color:var(--accent);font-weight:600}
+.ud{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.act .avw{position:relative;flex:none}
+.act .face{width:calc(var(--av) - 4px);height:calc(var(--av) - 4px)}
+.kb{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.act.k-call .kb{background:var(--ok)}
+.act.k-missed .kb{background:var(--danger);border-radius:4px}
+.act:hover .kb{box-shadow:0 0 0 2px var(--hi)}
 
-/* add-current-chat card */
-.card{margin:4px 20px 8px;padding:14px;border:1px solid var(--sep);border-radius:12px}
-.card b{display:block;margin-bottom:2px}
-.card p{color:var(--sub);font-size:13px;margin-bottom:12px}
-.field{display:flex;align-items:center;gap:8px}
-.inp{flex:1;min-width:0;height:36px;padding:0 12px;border-radius:8px;border:0;background:var(--btn);outline:none}
-.inp::placeholder{color:var(--sub)}
-.link{font-weight:600;color:var(--blue);padding:0 4px}
-.link:hover{color:var(--blueHover)}
+/* skeleton + empty states */
+.sk{display:flex;align-items:center;gap:10px;height:var(--row);margin:0 6px;padding:0 8px 0 var(--pad)}
+.sk i{display:block;background:var(--hi);border-radius:4px;animation:pulse 1.2s ease-in-out infinite}
+.sk .c{width:var(--av);height:var(--av);border-radius:50%;flex:none}
+.sk .b{height:9px}
+.sk .tx{display:flex;flex-direction:column;gap:7px}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.empty{display:flex;gap:10px;align-items:flex-start;margin:2px 12px 6px;padding:10px;border:1px dashed var(--sep);border-radius:var(--radius);color:var(--sub);font-size:12px;line-height:17px}
+.empty>svg{color:var(--dim);margin-top:1px}
+.empty b{display:block;color:var(--text);font-size:12.5px}
+.empty.sm{border:0;padding:6px 6px 6px 8px;margin:0 6px}
 
-.hint{padding:6px 20px 4px;color:var(--sub);font-size:13px}
+/* ── update bar & footer ── */
+.upd{display:flex;align-items:center;gap:8px;padding:7px 10px 7px 14px;border-top:1px solid var(--sep);font-size:12px;color:var(--sub);flex:none}
+.upd>svg{color:var(--accent)}
+.upd span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upd b{color:var(--text)}
+.btn{height:28px;padding:0 10px;border-radius:var(--radius);background:var(--btn);font-size:12px;font-weight:600;white-space:nowrap;transition:background-color .14s ease-out}
+.btn:hover{background:var(--press)}
+.btn.pri{background:var(--accent);color:var(--onaccent)}
+.btn.pri:hover{background:var(--accent2)}
+.btn.sm{height:24px;padding:0 8px}
+.ft{position:relative;display:flex;align-items:center;gap:1px;padding:6px 8px 8px 6px;border-top:1px solid var(--sep);flex:none}
+.prog{position:absolute;top:-1px;left:0;height:2px;background:var(--accent);transition:width .18s ease-out}
+.acct{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 6px;border-radius:var(--radius);transition:background-color .14s ease-out}
+.acct:hover{background:var(--hi)}
+.acct .face{width:28px;height:28px;font-size:11px}
+.who{flex:1;min-width:0}
+.who b{display:block;font-size:13px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small{display:flex;align-items:center;gap:5px;font-size:11.5px;line-height:15px;color:var(--sub);white-space:nowrap;overflow:hidden}
+.acct>svg{color:var(--dim)}
+.sd{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--dim);flex:none}
+.sd.on{background:var(--ok);border-color:var(--ok)}
+.sd.warn{background:var(--warn);border-color:var(--warn);border-radius:1px;transform:rotate(45deg)}
+.sd.wait{animation:pulse 1.2s ease-in-out infinite}
 
-/* activity, like Instagram's notifications list */
-.act{display:flex;align-items:center;gap:12px;padding:8px 20px;cursor:pointer}
-.act:hover{background:var(--hi)}
-.act .avw{position:relative}
-.act .face{width:44px;height:44px;font-size:15px}
-.act .kind{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--blue);border:2px solid var(--bg)}
-.act.call .kind{background:var(--green)}
-.act.missed .kind{background:var(--red)}
-.act .tx{flex:1;min-width:0;font-size:14px;line-height:18px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.act .when{color:var(--sub)}
-.act .hrt{color:var(--red);display:inline-block;vertical-align:-1px;margin-left:2px}
+/* ── compact rail ── */
+.app.compact{align-items:stretch}
+.r-top,.r-nav,.r-bot{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+.r-top{padding:12px 0 4px}
+.r-top .mark{width:32px;height:32px;margin-bottom:6px}
+.r-sep{width:28px;height:1px;background:var(--sep);margin:6px auto;flex:none}
+.rb{position:relative;width:40px;height:40px;border-radius:var(--radius);display:grid;place-items:center;color:var(--sub);flex:none;
+  transition:background-color .14s ease-out,color .14s ease-out}
+.rb:hover{background:var(--hi);color:var(--text)}
+.rb.on{color:var(--text);background:var(--btn)}
+.rb.on::before{content:"";position:absolute;left:-14px;top:10px;bottom:10px;width:3px;border-radius:0 2px 2px 0;background:var(--text)}
+html.side-right .rb.on::before{left:auto;right:-14px;border-radius:2px 0 0 2px}
+.rb.hearts{color:var(--danger)}
+.rb.focus.on{color:var(--accent)}
+.rb .badge{position:absolute;top:0;right:-2px}
+.rb .dotu{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.rb.upd-btn{color:var(--accent)}
+.r-pins{display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0 8px}
+.rpin{--tile:var(--bg);position:relative;width:44px;height:44px;border-radius:50%;padding:2px;background:var(--sep);cursor:pointer;flex:none}
+.rpin.heart{background:var(--ring)}
+.rpin.on{background:var(--text)}
+.rpin .ringin .face{font-size:12px}
+.rpin .badge{position:absolute;top:-3px;right:-5px}
+.rpin.add{background:none;border:1.5px dashed var(--press);display:grid;place-items:center;color:var(--dim)}
+.rpin.add.can{border-color:var(--accent);color:var(--accent)}
+.r-bot{padding:6px 0 10px;position:relative}
+.r-bot .face{width:30px;height:30px;font-size:11px}
+.r-bot .prog{top:-7px}
+.compact .scroll{padding:4px 0 8px}
+.compact .scroll::-webkit-scrollbar{width:0}
 
-/* preferences: Instagram settings style */
-.back{display:flex;align-items:center;gap:8px;padding:6px 16px 4px;font-size:16px;font-weight:700}
-.back .icon-btn{margin-left:-6px}
-.opt{width:100%;display:flex;align-items:center;gap:14px;padding:12px 20px;text-align:left}
-.opt:hover{background:var(--hi)}
-.opt .tx{flex:1;min-width:0}
-.opt small{display:block;color:var(--sub);font-size:12px;line-height:16px;margin-top:2px}
-.radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--sub);flex:none;position:relative}
-.radio.on{border-color:var(--text)}
-.radio.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--text)}
-.sw{width:42px;height:24px;flex:none;border-radius:12px;background:var(--press);position:relative;transition:background .2s}
-.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
-.sw.on{background:var(--text)}
-.sw.on::after{transform:translateX(18px);background:var(--bg)}
-.tags{display:flex;flex-wrap:wrap;gap:8px;padding:2px 20px 10px}
-.tag{display:flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border-radius:16px;background:var(--btn);font-weight:600;font-size:13px}
-.tag .hrt{color:var(--red)}
-.tag button{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:var(--sub)}
-.tag button:hover{background:var(--press);color:var(--text)}
-.pad{padding:0 20px}
-.btns{display:flex;gap:8px;padding:4px 20px}
-.sbtn{flex:1;height:34px;border-radius:8px;background:var(--btn);font-weight:600}
-.sbtn:hover{background:var(--press)}
-.fine{padding:14px 20px 4px;color:var(--sub);font-size:12px;line-height:16px}
+/* ── popovers, menus, tooltip ── */
+.pop{position:fixed;z-index:50;min-width:184px;max-width:280px;padding:4px;background:var(--elev);border:1px solid var(--sep);border-radius:var(--radius);
+  box-shadow:var(--shadow);animation:popIn .12s ease-out}
+/* in the 72px rail, menus are icon-only (labels show as tooltips) */
+.compact~.pop{min-width:0;padding:3px}
+.compact~.pop .ml,.compact~.pop .ph,.compact~.pop .k{display:none}
+.compact~.pop .mi{justify-content:center;padding:0;min-height:32px;gap:0}
+.compact~.pop .mi .ck{position:absolute;right:3px;margin-top:-14px}
+.compact~.pop .mi{position:relative}
+@keyframes popIn{from{opacity:0;transform:translateY(2px) scale(.985)}to{opacity:1;transform:none}}
+.ph{padding:6px 8px 4px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph.name{text-transform:none;letter-spacing:0;font-size:12px;color:var(--text)}
+.mi{width:100%;display:flex;align-items:center;gap:9px;min-height:30px;padding:0 8px;border-radius:max(calc(var(--radius) - 2px),0px);font-size:12.5px;color:var(--text)}
+.mi:hover,.mi:focus-visible{background:var(--hi);outline:none}
+.mi>svg{color:var(--sub)}
+.mi .ml{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi .k{color:var(--dim);font-size:11px}
+.mi .ck{color:var(--accent)}
+.mi.danger,.mi.danger>svg{color:var(--danger)}
+.mi .face{width:22px;height:22px;font-size:9.5px}
+.msep{height:1px;background:var(--sep);margin:4px 2px}
+.qrow{display:flex;align-items:center;gap:2px}
+.qrow .mi{flex:1}
+.qrow .mi small{display:block;color:var(--sub);font-size:11px;line-height:14px}
+.qrow .mi .ml{white-space:normal;padding:5px 0}
+.qrow .ib{width:26px;height:26px}
+.sw{position:relative;width:28px;height:16px;border-radius:8px;background:var(--press);flex:none;transition:background-color .14s ease-out}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--sub);transition:transform .14s ease-out,background-color .14s ease-out}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(12px);background:var(--onaccent)}
+.pbtns{display:flex;gap:6px;padding:4px 6px 6px}
+.pbtns .btn{flex:1}
+.pf{width:252px;max-width:100%;padding:2px 6px 6px}
+.fl{display:block;margin:8px 2px 4px;font-size:11px;color:var(--sub)}
+select.in{padding:0 6px;cursor:pointer}
+select.in option{background:var(--elev);color:var(--text)}
+.path{margin:6px 2px 0;font:11px/15px ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pa{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.tip{position:fixed;z-index:60;padding:4px 5px;border-radius:max(calc(var(--radius) - 2px),3px);background:var(--text);color:var(--bg);font-size:11px;line-height:14px;
+  font-weight:600;text-align:center;pointer-events:none;word-break:break-word;animation:popIn .12s ease-out}
 
-/* sound pickers */
-.snd{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 20px}
-.snd .tx{flex:1;min-width:0}
-.snd .tx small{display:block;color:var(--sub);font-size:12px;line-height:16px}
-.sel{appearance:none;-webkit-appearance:none;height:34px;min-width:118px;padding:0 30px 0 12px;border:0;border-radius:8px;background:var(--btn);color:var(--text);font:inherit;font-weight:600;font-size:13px;cursor:pointer;outline:none;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a8a8a8' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;background-position:right 10px center}
-.sel:hover{background-color:var(--press)}
-.sel option{background:var(--bg);color:var(--text)}
-.play{width:34px;height:34px;border-radius:50%;background:var(--btn)}
-.play:hover{background:var(--press)}
-
-/* footer */
-.foot{display:flex;align-items:center;gap:10px;padding:10px 12px 12px 20px;border-top:1px solid var(--sep)}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--sub);flex:none}
-.dot.on{background:var(--green)}
-.foot .tx{flex:1;min-width:0;cursor:pointer}
-.foot .tx b{display:block;font-size:14px}
-.foot .tx small{display:block;color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#modeBtn.hearts{color:var(--red)}
-#modeBtn.dnd{color:var(--sub)}
-.icon-btn.on{background:var(--btn)}
-
-/* theme picker: each card is a tiny mock of Treogram in that theme */
-.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 8px}
-.th{display:block;width:100%;padding:0;border-radius:12px;overflow:hidden;text-align:left;background:var(--elev);
-  box-shadow:0 0 0 1px var(--sep);transition:transform .15s,box-shadow .15s}
-.th:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--sub)}
-.th.on{box-shadow:0 0 0 2px var(--blue)}
-.mock{display:flex;height:66px;background:var(--tb)}
-.m-side{width:36%;background:var(--ts);padding:8px 7px;display:flex;flex-direction:column;gap:5px;border-right:1px solid var(--tsep)}
-.m-logo{width:13px;height:13px;border-radius:4px;background:var(--tr);margin-bottom:2px}
-.m-line{height:4px;border-radius:2px;background:var(--th);width:90%}
-.m-line.s{width:60%}
-.m-main{flex:1;padding:9px 8px;display:flex;flex-direction:column;gap:5px}
-.m-b{height:11px;border-radius:6px;background:var(--tbu);width:62%}
-.m-b.out{background:var(--ta);width:52%;align-self:flex-end}
-.m-b.s{width:40%}
-.th-name{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px 8px;font-size:13px;font-weight:600}
-.th-name small{color:var(--sub);font-weight:400;font-size:11px}
-.th-check{width:18px;height:18px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;flex:none}
-html.theming,html.theming *{transition:background-color .35s ease,color .35s ease,border-color .35s ease,box-shadow .35s ease!important}
+/* theme switch cross-fade; reduced motion kills every transition and animation */
+html.theming .mark,html.theming .nv.on{transition:background-color .16s ease!important}
+html.reduced-motion *,html.reduced-motion *::before,html.reduced-motion *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+html.hc .row:hover,html.hc .chat:hover,html.hc .act:hover,html.hc .mi:hover{outline:1px solid var(--sep);outline-offset:-1px}
+html.hc :focus-visible{outline-width:3px}
+/* The splitter is outside #root so a state refresh never interrupts capture. */
+#splitter{position:fixed;top:0;right:0;bottom:0;width:7px;z-index:100;cursor:col-resize;touch-action:none}
+.side-right #splitter{right:auto;left:0}
+#splitter:after{content:"";position:absolute;top:0;right:0;bottom:0;width:3px;background:transparent}
+.side-right #splitter:after{right:auto;left:0}
+#splitter:is(:hover,:focus-visible,.dragging):after{background:var(--accent)}
+#splitter:before{content:"";position:absolute;right:1px;top:calc(50% - 16px);width:3px;height:32px;border-radius:4px;background:var(--sub);opacity:.5}
+.side-right #splitter:before{right:auto;left:1px}
+#splitter.dragging:before{content:attr(aria-valuenow) " px";right:10px;width:max-content;height:auto;color:var(--text);background:var(--elev);border:1px solid var(--sep);box-shadow:var(--shadow);padding:4px 8px;opacity:1}
+.side-right #splitter.dragging:before{left:10px;right:auto}
+.hd{height:58px;padding:0 13px 0 17px;gap:5px}
+.word{font-size:18px;letter-spacing:-.045em;font-weight:680}
+.mark{width:28px;height:28px;border-radius:9px}
+.hd .ib,.ft .ib{width:32px;height:32px}
+.srch{margin:0 13px 10px;width:calc(100% - 26px);height:35px;border-color:transparent;background:var(--hi)}
+.srch kbd{color:var(--sub);border:0;padding:0 4px}
+.nav{padding:0 9px 11px;gap:3px}
+.nv{padding:8px 0 7px;gap:4px;font-size:11.5px;line-height:14px}
+.nv.on{background:color-mix(in srgb,var(--accent) 12%,var(--bg));color:var(--text)}
+.nv.on svg{color:var(--accent);stroke-width:2.15}
+.nv.on:after{display:none}
+.ft{padding:9px 12px;gap:4px}
+.sh{margin-top:9px;padding:0 13px 0 8px}
+.st{letter-spacing:-.01em;text-transform:none;color:var(--text);font-size:14px;gap:7px}
+.st .chev{order:2;color:var(--sub)}
+.chat{margin:1px 8px;padding-block:6px;gap:11px}
+.chat .face{width:calc(var(--av) + 4px);height:calc(var(--av) + 4px)}
+.chat .l1 .nm{font-size:13.5px}
+.chat .l2{margin-top:2px}
+.flt{margin:3px 14px 7px}
+.tools{display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--hi);height:32px;border-radius:var(--radius);font-size:12px;font-weight:600}
+.tools:hover{background:var(--btn)}
+.feed-link{display:flex;align-items:center;gap:9px;color:var(--text);padding:9px 12px;border-radius:var(--radius);width:calc(100% - 20px);margin:8px 10px 0;font-weight:600}
+.feed-link:hover{background:var(--hi)}
+.feed-link svg:first-child{color:var(--accent)}
+.feed-link svg:last-child{margin-left:auto;color:var(--sub)}
+.notes-row:has(.note-wrap:only-child .unset){padding:6px 14px 10px}
+.notes-row .note-wrap:only-child:has(.unset){width:100%;align-items:center;background:var(--hi);border-radius:var(--radius)}
+.note-wrap:only-child .unset{flex:1;min-width:0;flex-direction:row-reverse;justify-content:flex-end;gap:8px;padding:6px 10px;width:auto}
+.note-wrap:only-child .unset .bub{max-width:none;margin:0;padding:0;box-shadow:none;background:transparent;font-size:12.5px;color:inherit}
+.note-wrap:only-child .unset .av,.note-wrap:only-child .unset .nm{display:none}
+.note-wrap:only-child .unset:after{content:"+";font-size:18px;color:var(--accent)}
+.note-wrap:only-child .unset+.nmus{position:static;width:30px;height:30px;margin-right:3px;border:0;color:var(--text);background:transparent;font-size:16px}
+.note-wrap:only-child .unset+.nmus:hover{background:var(--btn)}
+.alerts-head{display:flex;align-items:center;gap:6px;padding:10px 12px}
+.alerts-head h2{font-size:16px;font-weight:650;flex:1}
+.alert-filters{display:flex;gap:4px;margin:0 14px 10px}
+.alert-filters button{border-radius:var(--radius);height:30px;font-size:12px;color:var(--sub);flex:1;text-align:center}
+.alert-filters button[aria-pressed=true]{background:var(--btn);color:var(--text);font-weight:600}
+.alert-filters button:hover{color:var(--text)}
+.act{width:calc(100% - 16px);padding-block:9px;margin-inline:8px}
+.act .tx{display:block;flex:1;min-width:0}
+.act .l2{display:block;color:var(--sub);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;margin-top:2px}
+.act .l1 .nm{font-weight:600}
+.act .reason{display:block;font-size:11px;color:var(--sub)}
+.alert-info{padding:8px 16px 12px;line-height:17px;color:var(--sub);font-size:12px}
+.alert-status{color:var(--sub);font-size:12px;margin:0 14px 4px;display:flex;align-items:center;gap:4px}
+.alert-status button{margin-left:auto}
+.pop{max-height:calc(100vh - 12px);overflow-y:auto}
+.pop .tool-list{min-width:min(216px,calc(100vw - 24px))}
+.tool-list .mi{min-height:35px;font-size:13px}
+.tool-list .mi[aria-pressed=true] svg{color:var(--accent)}
+@media(max-width:304px){.nv{font-size:10px}.tools{padding:0 7px}.hd{padding-inline:12px}}
+@media(max-height:550px){.r-top,.r-nav,.r-bot{gap:1px}.rb{height:32px}.hd{height:46px}.nv{padding-block:4px}}
 </style>
 </head>
 <body>
-<div class="shell">
-  <header class="top">
-    <div class="brand">
-      <span class="mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/><path d="M9.2 9h5.6M12 9v5.5"/></svg></span>
-      <span class="word">treogram</span>
-    </div>
-    <button class="icon-btn" data-cmd="back" title="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
-    <button class="icon-btn" data-cmd="forward" title="Forward"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
-    <button class="icon-btn" data-cmd="reload" title="Reload"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
-  </header>
-
-  <nav class="tabs" id="tabs">
-    <button data-tab="chats" class="on">Chats <span class="count" id="tabCount" hidden></span></button>
-    <button data-tab="activity">Activity</button>
-    <button data-tab="browse">Browse</button>
-  </nav>
-
-  <main id="body"></main>
-
-  <footer class="foot">
-    <span class="dot" id="dot"></span>
-    <div class="tx" id="capTx" title="Change who can reach you"><b id="capTitle">Connecting…</b><small id="capSub">Starting Instagram</small></div>
-    <button class="icon-btn" id="modeBtn" title="Change who can reach you"></button>
-    <button class="icon-btn" id="prefsBtn" title="Preferences"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-  </footer>
-</div>
+<div id="root" class="app"></div>
+<div id="splitter" tabindex="0" role="separator" aria-label="Sidebar width" aria-orientation="vertical" aria-valuemin="280" aria-valuemax="560" aria-valuenow="340" title="Drag to resize · Double-click to reset"></div>
+<div id="pop" class="pop" hidden></div>
+<div id="tip" class="tip" hidden role="tooltip"></div>
 
 <script>/*__THEMES__*/</script>
 <script>
 "use strict";
-const $ = (s) => document.querySelector(s);
-const send = (t, o) => { try { window.ipc.postMessage(JSON.stringify(Object.assign({ t }, o || {}))); } catch (_) {} };
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-const svg = (d, w = 24, extra = "") => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
-const I = {
-  home: svg('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
-  reels: svg('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M3 8.5h18M8.5 3l3 5.5M14 3l3 5.5"/><path d="M10 12.2v5l4.3-2.5z" fill="currentColor"/>'),
-  explore: svg('<circle cx="12" cy="12" r="9.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),
-  send: svg('<path d="M22 3 9.2 10.1M22 3l-7 18-3.8-8.9L2 8.3z"/>'),
-  req: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'),
-  menu: svg('<path d="M3 6h18M3 12h18M3 18h18"/>'),
-  search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 16),
-  msg: svg('<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', 11, 'stroke-width="2.6"'),
-  phone: svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>', 11, 'stroke-width="2.6"'),
-  missed: svg('<path d="M18 6 6 18M6 6l12 12"/>', 11, 'stroke-width="3"'),
-  heart: (w = 12, fill = true) => svg('<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>', w, fill ? 'fill="currentColor"' : ""),
-  x: svg('<path d="M18 6 6 18M6 6l12 12"/>', 12, 'stroke-width="2.6"'),
-  plus: svg('<path d="M12 5v14M5 12h14"/>', 14, 'stroke-width="3"'),
-  bell: svg('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>', 22),
-  moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', 22),
-  left: svg('<path d="M15 18l-6-6 6-6"/>', 22),
-  play: svg('<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>', 14),
-};
-
-// ───────── themes (palettes live in ui/themes.js) ─────────
-const THEMES = typeof TREO_THEMES !== "undefined" ? TREO_THEMES : [{ id: "instagram", name: "Instagram" }];
-const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
-// What the "Instagram" card shows (Instagram's own dark look).
-const IG_LOOK = { bg: "#000", surface: "#121212", hi: "#363636", sep: "#262626", accent: "#4a5df9", bubble: "#262626",
-  ring: "linear-gradient(45deg,#feda75 0%,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5 100%)" };
-const THEME_VARS = { bg: "--bg", surface: "--elev", hi: "--hi", btn: "--btn", press: "--press", sep: "--sep",
-  text: "--text", sub: "--sub", accent: "--blue", accent2: "--blueHover", ring: "--ring" };
-let appliedTheme = "";
-function applyTheme(id, pageMode) {
-  const t = themeOf(id);
-  const key = t.id + "|" + (t.mode ? "" : pageMode || "");
-  if (key === appliedTheme) return;
-  const root = document.documentElement;
-  if (appliedTheme) { root.classList.add("theming"); setTimeout(() => root.classList.remove("theming"), 400); }
-  appliedTheme = key;
-  for (const v of Object.values(THEME_VARS).concat(["--face", "--faceText", "color-scheme"])) root.style.removeProperty(v);
-  if (t.mode) {
-    for (const [k, v] of Object.entries(THEME_VARS)) if (t[k]) root.style.setProperty(v, t[k]);
-    root.style.setProperty("--face", t.press);
-    root.style.setProperty("--faceText", t.text);
-    root.style.setProperty("color-scheme", t.mode);
-    root.dataset.theme = t.mode;
-  } else if (pageMode === "dark" || pageMode === "light") {
-    root.dataset.theme = pageMode; // "Instagram": follow its own light/dark setting
-  }
+// ───────── basics ─────────
+const root = document.documentElement;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const rootEl = $("#root"), popEl = $("#pop"), tipEl = $("#tip");
+const isDev = () => !(window.ipc && typeof window.ipc.postMessage === "function");
+let devHook = null;
+function send(t, o) {
+  const m = Object.assign({ t }, o || {});
+  if (!isDev()) { try { window.ipc.postMessage(JSON.stringify(m)); } catch (_) {} return; }
+  console.log("[sidebar → hub]", JSON.stringify(m));
+  if (devHook) setTimeout(() => devHook(m), 0);
 }
-applyTheme(window.__TREO_THEME || "instagram", "");
-
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const arr = (x) => (Array.isArray(x) ? x : []);
+const cap = (n) => (n > 99 ? "99+" : String(n));
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const looseEq = (a, b) => !!norm(a) && norm(a) === norm(b);
 const initials = (name) => {
   const p = String(name || "?").replace(/[^\p{L}\p{N}\s._-]/gu, "").split(/[\s._-]+/).filter(Boolean);
   return ((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
@@ -300,279 +448,1399 @@ const ago = (ts) => {
   return Math.floor(s / 604800) + "w";
 };
 
-// Profile pictures captured from your inbox (as small data: images).
+// ───────── icons (24px grid, 1.75 stroke) ─────────
+const P = {
+  panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  tools: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  tune: '<path d="M3 5h18M6 12h12M9 19h6"/>',
+  pencil: '<path d="m4 16 12-12a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1zM14 6l4 4"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  fwd: '<path d="M9 18l6-6-6-6"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  reels: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M3.5 8.5h17M9 3.5l2.5 5M14.5 3.5l2.5 5"/><path d="M10.5 12v5l4.2-2.5z"/>',
+  explore: '<circle cx="12" cy="12" r="8.5"/><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z"/>',
+  inbox: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>',
+  notes: '<path d="M6 4h12a1 1 0 0 1 1 1v11l-4 4H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 20v-4h4M8 8h8M8 12h5"/>',
+  user: '<circle cx="12" cy="8.5" r="3.75"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  userPlus: '<circle cx="10" cy="8.5" r="3.75"/><path d="M3 20a7 7 0 0 1 12.3-4.9M19 14v6M16 17h6"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  updown: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M17 7 7 17M7 7l10 10"/>',
+  heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  moon: '<path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/>',
+  focus: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  bookmark: '<path d="M6.5 4h11v16l-5.5-4-5.5 4z"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  arrow: '<path d="M7 17 17 7M9 7h8v8"/>',
+  image: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m20.5 15-5-5-11 11"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  open: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  pin: '<path d="M12 16.5V21M8.5 3.5h7l-1 5.5 3 3v2h-11v-2l3-3z"/>',
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+};
+const ic = (name, w = 18, extra = "") =>
+  `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w <= 12 ? 2.4 : 1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${P[name] || ""}</svg>`;
+const heartIc = (w = 12, fill = true) => ic("heart", w, fill ? 'fill="currentColor"' : "");
+const MARK = (w = 14) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/><path d="M9.2 9h5.6M12 9v5.5"/></svg>`;
+
+// ───────── look: theme, density, font, radius, accessibility ─────────
+const THEMES = typeof TREO_THEMES !== "undefined" ? TREO_THEMES : [{ id: "instagram", name: "Instagram" }];
+const DEFAULT_KEYS = { "Ctrl+K": "palette", "Ctrl+,": "settings", "Ctrl+Shift+K": "search", "Ctrl+Shift+F": "focus",
+  "Ctrl+Shift+M": "messagesOnly", "Ctrl+D": "bookmark", "Ctrl+Shift+P": "pip", "Ctrl+E": "emoji", "Ctrl+B": "sidebar",
+  "Ctrl+Shift+D": "dnd", "Ctrl+Shift+Space": "media", "Alt+1": "home", "Alt+2": "reels", "Alt+3": "explore",
+  "Alt+4": "inbox", "Alt+5": "profile", "Ctrl+Shift+T": "theme" };
+const DENSITY = { compact: [6, 34], comfortable: [10, 42], spacious: [14, 50] };
+const COLORBLIND = {
+  deuteranopia: ["#d55e00", "#0072b2", "#e69f00"],
+  protanopia: ["#d55e00", "#0072b2", "#e69f00"],
+  tritanopia: ["#d81b60", "#009e73", "#ffb000"],
+};
+const THEME_VARS = { bg: "--bg", surface: "--elev", hi: "--hi", btn: "--btn", press: "--press", sep: "--sep", text: "--text",
+  sub: "--sub", dim: "--dim", accent: "--accent", accent2: "--accent2", bubble: "--bubble", ring: "--ring" };
+
+// Older hubs send only cfg.theme (an id); newer ones send look.theme (the palette, or null).
+function themeFromId(id) {
+  if (!id || id === "instagram") return null;
+  const t = THEMES.find((x) => x.id === id);
+  if (t && t.mode) return t;
+  const c = arr(S.cfg.custom_themes).find((x) => x.id === id);
+  return c && c.colors ? Object.assign({ id: c.id, name: c.name, mode: c.mode }, c.colors) : null;
+}
+function computeLook() {
+  const c = S.cfg || {}, l = S.look && typeof S.look === "object" ? S.look : null;
+  const pick = (lk, ck, d) => (l && l[lk] !== undefined && l[lk] !== null ? l[lk] : c[ck] !== undefined ? c[ck] : d);
+  return {
+    theme: l && "theme" in l ? l.theme : themeFromId(c.theme),
+    fontStack: (l && l.fontStack) || "",
+    density: pick("density", "density", "comfortable"),
+    radius: Number(pick("radius", "radius", 6)),
+    reducedMotion: !!pick("reducedMotion", "reduced_motion", false),
+    colorblind: pick("colorblind", "colorblind", "none"),
+    highContrast: !!pick("highContrast", "high_contrast", false),
+    focusMode: !!pick("focusMode", "focus_mode", false),
+    messagesOnly: !!pick("messagesOnly", "messages_only", false),
+    keys: l && l.keys && typeof l.keys === "object" ? l.keys : DEFAULT_KEYS,
+  };
+}
+
+let appliedTheme = null, themingT = 0;
+function applyTheme(t, pageMode, hc, motion) {
+  const th = t && (t.mode === "dark" || t.mode === "light") ? t : null;
+  const key = JSON.stringify([th, th ? "" : pageMode || "", !!hc]);
+  if (key === appliedTheme) return;
+  if (appliedTheme !== null && motion) {
+    root.classList.add("theming");
+    clearTimeout(themingT);
+    themingT = setTimeout(() => root.classList.remove("theming"), 360);
+  }
+  appliedTheme = key;
+  for (const v of Object.values(THEME_VARS)) root.style.removeProperty(v);
+  root.style.removeProperty("color-scheme");
+  root.style.removeProperty("--shadow");
+  if (th) {
+    for (const [k, v] of Object.entries(THEME_VARS)) if (typeof th[k] === "string" && th[k]) root.style.setProperty(v, th[k]);
+    if (!th.ring) root.style.setProperty("--ring", `linear-gradient(45deg,${th.accent || "#888"},${th.accent2 || th.accent || "#888"})`);
+    root.style.setProperty("color-scheme", th.mode);
+    if (th.mode === "dark") root.style.setProperty("--shadow", "0 10px 28px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.2)");
+    root.dataset.theme = th.mode;
+  } else if (pageMode === "dark" || pageMode === "light") {
+    root.dataset.theme = pageMode; // follow Instagram's own light/dark
+  } else {
+    delete root.dataset.theme;
+  }
+  if (hc) { // stronger separators and secondary text, derived from whatever palette is active
+    const cs = getComputedStyle(root);
+    const text = cs.getPropertyValue("--text").trim(), sub = cs.getPropertyValue("--sub").trim();
+    root.style.setProperty("--sep", sub);
+    root.style.setProperty("--dim", sub);
+    root.style.setProperty("--sub", text);
+  }
+}
+function applyLook() {
+  const d = DENSITY[LK.density] || DENSITY.comfortable;
+  root.style.setProperty("--pad", d[0] + "px");
+  root.style.setProperty("--row", d[1] + "px");
+  root.style.setProperty("--av", d[1] - 8 + "px");
+  root.style.setProperty("--radius", clamp(isFinite(LK.radius) ? LK.radius : 6, 0, 14) + "px");
+  if (LK.fontStack) root.style.setProperty("--font", LK.fontStack); else root.style.removeProperty("--font");
+  const cb = COLORBLIND[LK.colorblind];
+  ["--danger", "--ok", "--warn"].forEach((v, i) => (cb ? root.style.setProperty(v, cb[i]) : root.style.removeProperty(v)));
+  root.classList.toggle("reduced-motion", LK.reducedMotion);
+  root.classList.toggle("hc", LK.highContrast);
+  root.classList.toggle("side-right", S.cfg.sidebar_side === "right");
+  applyTheme(LK.theme, S.theme, LK.highContrast, !LK.reducedMotion);
+}
+
+// ───────── state ─────────
+let S = { cfg: { mode: "all", priority: [], collapsed: [], shortcuts: [], bookmarks: [], collections: [] }, look: null, pins: [], activity: [],
+  page: { path: "/direct/inbox/", chat: "", isThread: false }, chats: [], loggedIn: null, unread: 0, theme: "", profile: "",
+  update: null, profiles: [], activeProfile: "default" };
+let LK = computeLook();
+let COMPACT = false;
+let query = "";          // chat filter text (local only)
+let animSec = "";        // section that just expanded (animates once)
+let pendingPin = null;   // {name, until}: pin this chat once it opens
+let lastSig = "";
+let activityOpen = false, activityFilter = "all", lastViewed = 0, filterOpen = false;
+
+const MODES = {
+  all: { title: "Everyone", sub: "Anyone can reach you", icon: "bell", cls: "" },
+  priority: { title: "Hearts only", sub: "Only people you've hearted", icon: "heart", cls: "hearts" },
+  mute: { title: "Do not disturb", sub: "All alerts are paused", icon: "moon", cls: "" },
+};
+
+const pinById = (id) => arr(S.pins).find((p) => p.id === id);
+const pinFor = (name) => arr(S.pins).find((p) => norm(p.name) === norm(name));
+const herePin = () => arr(S.pins).find((p) => p.path && (S.page.path || "").startsWith(p.path));
+const isHearted = (name) => {
+  const p = pinFor(name);
+  return !!(p && p.priority) || arr(S.cfg.priority).some((n) => norm(n) === norm(name));
+};
+const isCollapsed = (id) => arr(S.cfg.collapsed).includes(id);
+const kbdFor = (action) => {
+  const e = Object.entries(LK.keys).find(([, a]) => a === action);
+  return e ? e[0].replace(/\+/g, " ") : "";
+};
+const tip = (text) => (COMPACT ? `data-tip="${esc(text)}" aria-label="${esc(text)}"` : `title="${esc(text)}"`);
+const profileName = () => {
+  const id = S.activeProfile || S.cfg.active_profile || "default";
+  if (id === "default") return "Main account";
+  const p = arr(S.profiles || S.cfg.profiles).find((x) => x.id === id);
+  return p ? p.name : "Main account";
+};
+
+function pageTitle(p) {
+  p = p || "/";
+  if (p === "/") return "Home";
+  if (/^\/direct\/t\//.test(p)) return S.page.chat || "Chat";
+  if (/^\/direct\/requests/.test(p)) return "Message requests";
+  if (/^\/direct\//.test(p)) return "Messages";
+  if (/^\/reels\/?$/.test(p)) return "Reels";
+  if (/^\/reels?\//.test(p)) return "Reel";
+  if (/^\/explore\//.test(p)) return "Explore";
+  if (/^\/p\//.test(p)) return "Post";
+  const st = p.match(/^\/stories\/([^/]+)/);
+  if (st) return "Stories · @" + st[1];
+  const m = p.match(/^\/([A-Za-z0-9._]+)\/?$/);
+  return m ? "@" + m[1] : p;
+}
+function pathIcon(p) {
+  p = p || "";
+  if (p === "/") return "home";
+  if (/^\/direct\//.test(p)) return "inbox";
+  if (/^\/reels?\//.test(p)) return "reels";
+  if (/^\/explore\//.test(p)) return "explore";
+  if (/^\/p\//.test(p)) return "image";
+  if (/^\/[A-Za-z0-9._]+\/?$/.test(p)) return "user";
+  return "link";
+}
+const validPath = (p) => typeof p === "string" && p.startsWith("/") && !p.startsWith("//") && p.length < 300 && !/[\\\u0000-\u001f]/.test(p);
+
+// ───────── avatars (patched in place, never a full re-render) ─────────
 const AV = new Map();
-function avatarFor(name) {
-  const n = norm(name);
+function avatarFor(key) {
+  const n = norm(key);
   if (!n) return "";
   if (AV.has(n)) return AV.get(n);
   for (const [k, v] of AV) if (k.includes(n) || n.includes(k)) return v;
   return "";
 }
-function face(name) {
+function face(name, label) {
   const src = avatarFor(name);
-  return src ? `<div class="face"><img src="${esc(src)}" alt=""></div>` : `<div class="face">${esc(initials(name))}</div>`;
+  return `<span class="face" data-av="${esc(norm(name))}">${src ? `<img src="${esc(src)}" alt="">` : esc(label || initials(name))}</span>`;
+}
+function patchAvatars() {
+  for (const el of $$(".face[data-av]")) {
+    const src = avatarFor(el.dataset.av);
+    if (!src) continue;
+    const img = el.firstElementChild;
+    if (img && img.tagName === "IMG" && img.getAttribute("src") === src) continue;
+    el.innerHTML = `<img src="${esc(src)}" alt="">`;
+  }
 }
 
-let S = { cfg: { mode: "all", priority: [] }, pins: [], activity: [], page: { path: "/direct/inbox/", chat: "", isThread: false }, loggedIn: null, unread: 0, theme: "", profile: "" };
-let view = "chats";   // chats | activity | browse | prefs
-let query = "";      // chat search text
-let draft = null;
-
-const sectionOf = (p) => (/^\/direct\//.test(p) ? "chats" : "browse");
-const MODES = {
-  all: { title: "Everyone", sub: "Anyone can reach you", icon: () => I.bell, cls: "" },
-  priority: { title: "Hearts only", sub: "Only people you've hearted", icon: () => I.heart(22, true), cls: "hearts" },
-  mute: { title: "Do not disturb", sub: "All alerts are paused", icon: () => I.moon, cls: "dnd" },
-};
-
-// ───────── views ─────────
-function viewChats() {
+// ───────── views: expanded ─────────
+function navItems() {
   const p = S.page.path || "";
-  const here = S.pins.find((x) => p.startsWith(x.path));
-  let h = "";
+  const items = [
+    { id: "home", path: "/", label: "Home", icon: "home", on: p === "/" },
+    { id: "reels", path: "/reels/", label: "Reels", icon: "reels", on: /^\/reels?\//.test(p) },
+    { id: "explore", path: "/explore/", label: "Explore", icon: "explore", on: p.startsWith("/explore") },
+    { id: "inbox", path: "/direct/inbox/", label: "Messages", icon: "inbox", on: p.startsWith("/direct"), badge: S.unread || 0 },
+  ];
+  if (S.profile) items.push({ id: "profile", path: S.profile, label: "Profile", icon: "user", on: p === S.profile });
+  if (LK.messagesOnly) return items.filter((n) => n.id === "inbox");
+  if (LK.focusMode) return items.filter((n) => n.id !== "reels" && n.id !== "explore");
+  return items;
+}
 
-  h += `<div class="tray">`;
-  h += `<div class="story add" data-cmd="addpin" title="${S.page.isThread ? "Add the open chat" : "Open a chat to add it"}">
-    <div class="ringwrap"><div class="face"></div><span class="plus">${I.plus}</span></div><span class="nm">Add</span></div>`;
-  for (const pin of S.pins) {
-    const on = here && here.id === pin.id;
-    h += `<div class="story${on ? " on" : ""}${pin.priority ? " heart" : ""}" data-go="${esc(pin.path)}" title="${esc(pin.name)}">
-      <div class="ringwrap"><div class="ringin">${face(pin.name)}</div>${pin.unread ? `<span class="badge">${pin.unread}</span>` : ""}</div>
-      <span class="nm">${esc(pin.name)}</span>
-      <div class="tools">
-        <button class="tool${pin.priority ? " hearted" : ""}" data-cmd="prio" data-id="${esc(pin.id)}" title="${pin.priority ? "Hearted: always alert me (click to undo)" : "Heart: always alert me"}">${I.heart(11, pin.priority)}</button>
-        <button class="tool" data-cmd="unpin" data-id="${esc(pin.id)}" title="Remove">${I.x}</button>
-      </div></div>`;
+function viewFull() {
+  let h = `<header class="hd">
+    <div class="brand"><span class="mark">${MARK(19)}</span><span class="word">Treogram</span></div>
+    ${alertButton()}
+    <button class="ib" data-cmd="sidebar" data-fk="h:sidebar" ${tip("Collapse sidebar")}>${ic("panel", 18)}</button>
+  </header>`;
+  if (activityOpen) return h + activityView() + footer();
+  const pk = kbdFor("palette") || "Ctrl K";
+  h += `<button class="srch" data-cmd="palette" data-fk="search" title="Open the command palette">${ic("search", 15)}<span>Search or jump…</span><kbd>${esc(pk)}</kbd></button>`;
+  h += `<nav class="nav" aria-label="Instagram">`;
+  for (const n of navItems()) {
+    h += `<button class="nv${n.on ? " on" : ""}" ${n.cmd ? `data-cmd="${n.cmd}"` : `data-go="${esc(n.path)}"`} data-fk="nav:${n.id}" ${tip(n.label + (n.badge ? ` · ${n.badge} unread` : ""))}${n.on ? ' aria-current="page"' : ""}>
+      ${ic(n.icon, 20)}<span class="lbl">${n.label}</span>${n.badge ? `<span class="badge">${cap(n.badge)}</span>` : ""}</button>`;
   }
-  h += `</div>`;
-  if (!S.pins.length) h += `<div class="hint">Open a chat, then tap <b>Add</b> to keep it here. Heart the people who matter most.</div>`;
+  const isFeed = /^\/(?:$|explore(?:\/|$)|reels?(?:\/|$)|p\/)/.test(S.page.path);
+  const tune = isFeed && !LK.messagesOnly && S.cfg.sidebar_tools !== false
+    ? `<button class="feed-link" data-cmd="feed" data-fk="feed">${ic("tune",19)}Tune feed${ic("fwd",15)}</button>` : "";
+  h += `</nav><div class="scroll" id="scroll">${tune}${secPinned()}${secChats()}</div>`;
+  h += updateBar() + footer();
+  return h;
+}
 
-  if (S.page.isThread && !here) {
-    const val = draft ?? S.page.chat ?? "";
-    h += `<div class="card"><b>Add this chat</b><p>Keep it one tap away. Heart them so their calls and texts always reach you.</p>
-      <div class="field"><input class="inp" id="pinName" placeholder="Name" value="${esc(val)}" maxlength="60"><button class="link" data-cmd="pin">Add</button></div></div>`;
+function section(id, label, count, unread, actions, body) {
+  const col = isCollapsed(id);
+  return `<section class="sec${col ? " col" : ""}" data-sec="${id}">
+    <div class="sh"><button class="st" data-cmd="collapse" data-sec="${id}" data-fk="sec:${id}" aria-expanded="${!col}" title="${col ? "Show" : "Hide"} ${esc(label)}">
+      ${ic("chev", 12, 'class="chev"')}<span>${esc(label)}</span>${count ? `<span class="n">${count}</span>` : ""}${unread ? `<span class="ub" aria-label="${unread} unread">${cap(unread)}</span>` : ""}</button>
+      <div class="sa">${actions || ""}</div></div>
+    ${col ? "" : `<div class="sb${animSec === id ? " anim" : ""}">${body}</div>`}</section>`;
+}
+function empty(icon, title, text) {
+  return `<div class="empty">${ic(icon, 16)}<div>${title ? `<b>${title}</b>` : ""}${text}</div></div>`;
+}
+
+function secPinned() {
+  const pins = arr(S.pins), here = herePin();
+  if (!pins.length) return "";
+  const unread = pins.reduce((a, p) => a + (p.unread || 0), 0);
+  const can = S.page.isThread && !here;
+  const addTip = can ? `Pin ${S.page.chat || "this chat"}` : here ? "This chat is pinned" : "Open a chat to pin it";
+  let b = `<div class="pins">`;
+  for (const p of pins) {
+    const on = here && here.id === p.id;
+    b += `<div class="pin${on ? " on" : ""}${p.priority ? " heart" : ""}${p.unread ? " unread" : ""}" role="button" tabindex="0" data-go="${esc(p.path)}" data-ctx="pin" data-id="${esc(p.id)}" data-fk="pin:${esc(p.id)}"
+      title="${esc(p.name)}${p.priority ? " · hearted" : ""}${p.unread ? ` · ${p.unread} unread` : ""}">
+      <span class="ring"><span class="ringin">${face(p.name)}</span></span>
+      ${p.unread ? `<span class="badge">${cap(p.unread)}</span>` : ""}
+      <span class="nm">${esc(p.name)}</span>
+      <button class="ptool${p.priority ? " hearted" : ""}" data-cmd="prio" data-id="${esc(p.id)}" title="${p.priority ? "Hearted: always reaches you (click to undo)" : "Heart: always reaches you"}">${heartIc(11, p.priority)}</button>
+    </div>`;
   }
+  b += "</div>";
+  return section("pinned", "Pinned", 0, unread,
+    `<button class="ib" data-cmd="addpin" data-fk="sa:pin" title="${esc(addTip)}"${here ? " disabled" : ""}>${ic("plus", 15)}</button>`, b);
+}
 
-  h += `<div class="search">${I.search}<input class="inp" id="chatSearch" placeholder="Search" value="${esc(query)}" maxlength="60"></div>`;
-  h += `<div class="listhead"><span>Messages${S.unread ? ` <span class="count" style="display:inline-grid;vertical-align:2px">${S.unread > 99 ? "99+" : S.unread}</span>` : ""}</span><button data-go="/direct/requests/">Requests</button></div>`;
-
+function chatListHtml() {
+  const all = arr(S.chats);
+  if (!all.length) {
+    if (S.loggedIn === false) {
+      const where = S.cfg.sidebar_side === "right" ? "left" : "right";
+      return empty("user", "You're signed out", `Log in to Instagram on the ${where} to see your chats here.`);
+    }
+    let s = "";
+    for (let i = 0; i < 6; i++) {
+      s += `<div class="sk" aria-hidden="true"><i class="c"></i><div class="tx"><i class="b" style="width:${40 + ((i * 23) % 35)}%"></i><i class="b" style="width:${55 + ((i * 17) % 30)}%;opacity:.6"></i></div></div>`;
+    }
+    return `<div aria-label="Loading your chats">${s}</div>`;
+  }
   const q = norm(query);
-  const chats = (S.chats || []).filter((c) => !q || norm(c.name).includes(q));
-  if (!(S.chats || []).length) {
-    h += `<div class="hint">${S.loggedIn === false ? "Log in to Instagram on the right to see your chats." : "Loading your chats…"}</div>`;
-  } else if (!chats.length) {
-    h += `<div class="hint">No chats match “${esc(query)}”.</div>`;
-  }
-  const openName = norm(S.page.isThread ? S.page.chat : "");
-  for (const c of chats) {
-    const on = openName && norm(c.name) === openName;
-    h += `<div class="chat${on ? " on" : ""}${c.unread ? " unread" : ""}" data-chat="${esc(c.name)}" data-preview="${esc(c.preview)}">
+  const list = q ? all.filter((c) => norm(c.name).includes(q) || norm(c.preview).includes(q)) : all;
+  if (!list.length) return `<div class="empty sm">No chats match “${esc(query)}”.</div>`;
+  const open = S.page.isThread ? norm(S.page.chat) : "";
+  return list.map((c, i) => {
+    const on = open && norm(c.name) === open;
+    return `<div class="chat${on ? " on" : ""}${c.unread ? " unread" : ""}" role="button" tabindex="${i ? -1 : 0}" data-chat="${esc(c.name)}" data-preview="${esc(c.preview)}" data-ctx="chat" data-fk="chat:${esc(norm(c.name))}">
       ${face(c.name)}
-      <div class="tx"><div class="nm">${esc(c.name)}</div><div class="pv"><span>${esc(c.preview)}</span>${c.time ? `<span>· ${esc(c.time)}</span>` : ""}</div></div>
-      ${c.unread ? '<span class="udot"></span>' : ""}</div>`;
+      <div class="tx"><div class="l1"><span class="nm">${esc(c.name)}</span>${isHearted(c.name) ? `<span class="hrt" title="Hearted">${heartIc(10)}</span>` : ""}${c.time ? `<span class="tm">${esc(c.time)}</span>` : ""}</div>
+      <div class="l2"><span class="pv">${esc(c.preview)}</span>${c.unread ? '<span class="ud" aria-label="Unread"></span>' : ""}</div></div></div>`;
+  }).join("");
+}
+// The Instagram Notes row (your note + friends'), mirrored from the inbox. "Your note" opens
+// the editor. Friends' notes open Instagram's own viewer for replies and reactions.
+function noteCard(n) {
+  const you = !!n.you;
+  const music = !!n.music;
+  const hasText = !!(n.text && n.text.trim());
+  const bubble = you && !hasText ? "Share a thought…" : (music ? `<span class="mus" aria-hidden="true">${n.playing ? "■" : "♫"}</span>` : "") + esc(n.text || "");
+  const av = n.avatar
+    ? `<img class="av" src="${esc(n.avatar)}" alt="">`
+    : `<span class="av ini">${you ? "You" : esc(initials(n.name))}</span>`;
+  const playing = music && !!n.playing;
+  const attr = you ? 'data-cmd="noteEdit" aria-haspopup="dialog"' : playing ? 'data-cmd="closeNote"' : `data-cmd="openNote" data-name="${esc(n.name)}"`;
+  const tipTxt = you ? (hasText ? "Change your note" : "Write a note")
+    : playing ? `Stop ${n.name}'s song`
+    : music ? `Play ${n.name}'s note${n.text ? `: ${n.text}` : ""}`
+    : `Open ${n.name}'s note to reply${n.text ? " · " + n.text : ""}`;
+  const card = `<button class="note${you ? " you" : ""}${you && !hasText ? " unset" : ""}${music ? " music" : ""}${playing ? " playing" : ""}" ${attr} data-fk="note:${you ? "self" : "friend:" + esc(n.name)}" aria-label="${esc(tipTxt)}" title="${esc(tipTxt)}">` +
+    `<span class="bub${you && !hasText ? " add" : ""}">${bubble}</span>${av}` +
+    `<span class="nm">${you ? "Your note" : esc(n.name)}</span></button>`;
+  if (!you) return card;
+  return `<div class="note-wrap">${card}<button class="nmus" data-cmd="noteMusic" data-fk="noteMusic" ${COMPACT ? "" : 'aria-label="Add music to your note"'} ${tip("Add music to your note")}>♫</button></div>`;
+}
+function notesRow() {
+  const notes = arr(S.notes);
+  const cards = notes.length
+    ? (notes.some((n) => n.you) ? notes : [{ you: true, text: "" }].concat(notes)).map(noteCard).join("")
+    : noteCard({ you: true, text: "" });
+  return `<div class="notes-row" role="group" aria-label="Notes">${cards}</div>`;
+}
+rootEl.addEventListener("wheel", (e) => {
+  const row = e.target.closest(".notes-row");
+  if (!row || e.ctrlKey || e.deltaX || !e.deltaY) return;
+  const before = row.scrollLeft;
+  row.scrollLeft += e.deltaY * (e.deltaMode ? 24 : 1);
+  if (row.scrollLeft !== before) e.preventDefault();
+}, { passive: false });
+rootEl.addEventListener("keydown", (e) => {
+  const row = e.target.closest(".notes-row");
+  if (!row || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  e.preventDefault();
+  moveFocus($$("button", row), e.target, e.key === "ArrowLeft" ? -1 : 1);
+});
+function secChats() {
+  const all = arr(S.chats);
+  let b = "";
+  if (S.loggedIn !== false && S.cfg.sidebar_notes !== false) b += notesRow();
+  if (all.length && (filterOpen || query || S.cfg.sidebar_filter === true)) {
+    b += `<div class="flt">${ic("search", 13)}<input class="in" id="chatFilter" data-fk="filter" placeholder="Filter chats" value="${esc(query)}" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Filter chats">
+      <button class="clr" data-cmd="filterClear" title="Clear filter"${query ? "" : " hidden"}>${ic("x", 12)}</button></div>`;
   }
-  return h;
+  b += `<div id="chatList" role="list">${chatListHtml()}</div>`;
+  const pin = S.page.isThread && !herePin() && !arr(S.pins).length ? `<button class="ib" data-cmd="addpin" title="Pin this chat">${ic("pin",15)}</button>` : "";
+  const filter = all.length && !S.cfg.sidebar_filter ? `<button class="ib" data-cmd="filter" data-fk="show-filter" title="Filter chats" aria-pressed="${filterOpen}">${ic("search",15)}</button>` : "";
+  return section("chats", "Chats", 0, 0, `${pin}${filter}<button class="ta" data-go="/direct/requests/" data-fk="sa:req" title="Message requests">Requests</button>`, b);
 }
 
-function viewActivity() {
-  let h = `<div class="head"><span>Activity</span>${S.activity.length ? '<button data-cmd="clear">Clear</button>' : ""}</div>`;
-  if (!S.activity.length) h += `<div class="hint">New texts and calls show up here, even while you're watching Reels.</div>`;
-  for (const a of S.activity) {
-    const who = `<b>${esc(a.name)}</b>${a.priority ? `<span class="hrt">${I.heart(12)}</span>` : ""}`;
-    let line;
-    if (a.kind === "call") line = `${who} is calling you${/video/i.test(a.body) ? " (video)" : ""}.`;
-    else if (a.kind === "missed") line = `You missed a call from ${who}.`;
-    else line = `${who} ${a.body ? `sent you a message: ${esc(a.body)}` : "sent you a message."}`;
-    const ic = a.kind === "call" ? I.phone : a.kind === "missed" ? I.missed : I.msg;
-    h += `<div class="act ${esc(a.kind)}" data-go="/direct/inbox/"><div class="avw">${face(a.name)}<span class="kind">${ic}</span></div>
-      <div class="tx">${line} <span class="when">${ago(a.ts)}</span></div></div>`;
-  }
-  return h;
+function alertButton() {
+  const count = arr(S.activity).filter(a => !a.status && a.ts > lastViewed).length;
+  const label = "Notifications" + (count ? ` · ${count} new` : "");
+  return `<button class="${COMPACT ? "rb" : "ib"}${activityOpen ? " on" : ""}" data-cmd="alerts" data-fk="alerts" aria-expanded="${activityOpen}" ${tip(label)}>${ic(S.cfg.mode === "mute" ? "moon" : "bell", 19)}${count && !activityOpen ? '<span class="dotu"></span>' : ''}</button>`;
+}
+function showAlerts(show) {
+  closePop();
+  if (COMPACT && show) { send("action", {id:"alerts"}); return; }
+  if (!show && S.overlay) send("endOverlay");
+  activityOpen = show;
+  if (show) activityFilter = "all";
+  lastViewed = Math.max(lastViewed, arr(S.activity)[0]?.ts || 0);
+  render();
+  $("#scroll").scrollTop = 0;
+  $(show ? '[data-cmd="backToChats"]' : '[data-cmd="alerts"]')?.focus({preventScroll:true});
+}
+function activityView() {
+  const rows = arr(S.activity);
+  lastViewed = Math.max(lastViewed, rows[0]?.ts || 0);
+  const hits = rows.filter(a => activityFilter === "all" || (activityFilter === "calls" ? a.kind !== "message" : !!a.priority));
+  const filters = [["all","All"],["calls","Calls"],["hearts","Hearts"]].map(([id,label]) =>
+    `<button data-cmd="activityFilter" data-fk="af:${id}" data-id="${id}" aria-pressed="${id === activityFilter}">${label}</button>`).join("");
+  const list = hits.map((a,i) => {
+    const message = a.kind === "message";
+    const text = message ? (S.cfg.show_previews !== false && a.body || "New message") : a.kind === "missed" ? "Missed call" : (a.body || "Incoming call");
+    const route = a.generic || a.name === "Someone" ? 'data-go="/direct/inbox/"' : `data-chat="${esc(a.name)}" data-ctx="act"`;
+    return `<button class="act k-${esc(a.kind)}" ${route} data-fk="a:${a.ts}:${i}">
+      <span class="avw">${face(a.name)}<span class="kb">${ic(message ? "inbox" : "phone",10)}</span></span>
+      <span class="tx"><span class="l1"><span class="nm">${esc(a.name)}</span>${a.priority ? heartIc(11) : ""}
+        <time class="tm" data-ts="${a.ts}" title="${esc(new Date(a.ts).toLocaleString())}">${ago(a.ts)}</time></span>
+        <span class="l2">${esc(text)}</span>${a.status ? `<span class="reason">Silent · ${esc(a.status)}</span>` : ""}</span></button>`;
+  }).join("");
+  const enabled = S.cfg.alert_history !== false;
+  return `<div class="alerts-head"><button class="ib" data-cmd="backToChats" data-fk="back-to-chats" title="Back to chats">${ic("back")}</button>
+    <h2>Notifications</h2><button class="ib" data-cmd="notificationSettings" title="Notification settings">${ic("gear",17)}</button></div>
+    <div class="alert-status">${esc((MODES[S.cfg.mode] || MODES.all).title)}
+      <button class="ta" data-cmd="mode" data-fk="cycle-mode" title="Change who can reach you">Change</button></div>
+    ${enabled ? `<div class="alert-filters">${filters}</div>` : ""}
+    <div id="scroll" class="scroll">${list || empty("bell", enabled ? "All caught up" : "History is off", !enabled
+      ? "Enable history in notification settings to see recent alerts here." : rows.length ? "No alerts match this filter." : "New messages and calls will appear here.")}
+      ${rows.length ? `<div class="alert-info">Up to 50 alerts from this session.</div><button class="ta" style="margin-left:10px" data-cmd="clear">Clear history</button>` : ""}</div>`;
 }
 
-function viewBrowse() {
-  const p = S.page.path || "";
-  const ni = (path, icon, label, on, extra = "") => `<button class="ni${on ? " on" : ""}" data-go="${esc(path)}">${icon}<span class="lbl">${label}</span>${extra}</button>`;
-  let h = `<div class="nav">`;
-  h += ni("/", I.home, "Home", p === "/");
-  h += ni("/reels/", I.reels, "Reels", p.startsWith("/reels"));
-  h += ni("/explore/", I.explore, "Explore", p.startsWith("/explore"));
-  h += ni("/direct/inbox/", I.send, "Messages", false, S.unread ? `<span class="count">${S.unread}</span>` : "");
-  if (S.profile) h += ni(S.profile, `<div class="face">${esc(initials(S.profile.replace(/\//g, "")))}</div>`, "Profile", p === S.profile);
-  h += `</div>`;
-  h += `<div class="head" style="padding-top:20px"><span>Instagram menu</span></div>`;
-  h += `<div class="opt" data-cmd="toggle" data-key="hide_ig_nav" data-invert="1" style="cursor:pointer"><div class="tx">Show Instagram's menu<small>Turn on for Search, Notifications, Create and Settings</small></div><div class="sw${S.cfg.hide_ig_nav === false ? " on" : ""}"></div></div>`;
-  return h;
+function updateBar() {
+  const u = S.update || {};
+  if (u.state !== "ready") return "";
+  return `<div class="upd">${ic("download", 15)}<span>Update <b>${esc(u.version || "")}</b> is ready</span>
+    <button class="btn pri sm" data-cmd="installUpdate" data-fk="upd">Restart to update</button></div>`;
+}
+function progressLine() {
+  const u = S.update || {};
+  if (u.state !== "downloading") return "";
+  const p = clamp((Number(u.progress) || 0) * 100, 0, 100);
+  return `<div class="prog" style="width:${p.toFixed(1)}%" role="progressbar" aria-label="Downloading update" aria-valuenow="${Math.round(p)}"></div>`;
+}
+function status() {
+  const li = S.loggedIn, m = MODES[S.cfg.mode] || MODES.all;
+  if (li === false) return { cls: "warn", text: "Signed out" };
+  if (li === null || li === undefined) return { cls: "wait", text: "Connecting…" };
+  return { cls: S.cfg.mode === "mute" ? "" : "on", text: m.title + (LK.focusMode ? " · Focus" : LK.messagesOnly ? " · Messages only" : "") };
+}
+function footer() {
+  const st = status(), name = profileName();
+  const u = S.update || {};
+  return `<footer class="ft">${progressLine()}
+    <button class="acct" data-cmd="accounts" data-fk="f:acct" title="Switch account" aria-haspopup="menu">${face("@acct:" + name, initials(name))}
+      <span class="who"><b>${esc(name)}</b><small><i class="sd ${st.cls}"></i>${esc(st.text)}</small></span>${ic("updown", 14)}</button>
+    <button class="tools" data-cmd="quick" data-fk="f:quick" aria-haspopup="dialog" title="Feed, AI and more">${ic("tools", 16)}Tools</button>
+    <button class="ib" data-cmd="settings" data-fk="f:settings" title="${u.state === "ready" ? "Settings · update ready" : "Settings"}">${ic("gear", 17)}${u.state === "ready" ? '<span class="dotu"></span>' : ""}</button>
+  </footer>`;
 }
 
-function sw(key, title, sub) {
-  return `<div class="opt" data-cmd="toggle" data-key="${key}" style="cursor:pointer"><div class="tx">${title}<small>${sub}</small></div><div class="sw${S.cfg[key] ? " on" : ""}"></div></div>`;
-}
-function viewPrefs() {
-  let h = `<div class="back"><button class="icon-btn" data-cmd="closePrefs">${I.left}</button>Preferences</div>`;
-  const cur = themeOf(S.cfg.theme).id;
-  h += `<div class="head"><span>Theme</span><span style="font-size:12px;font-weight:400;color:var(--sub)">Changes Instagram too</span></div><div class="themes">`;
-  for (const t of THEMES) {
-    const c = t.mode ? t : IG_LOOK;
-    const vars = `--tb:${c.bg};--ts:${c.surface};--th:${c.hi};--tsep:${c.sep};--ta:${c.accent};--tbu:${c.bubble};--tr:${c.ring}`;
-    h += `<button class="th${t.id === cur ? " on" : ""}" data-cmd="theme" data-id="${esc(t.id)}" title="${esc(t.note || t.name)}">
-      <div class="mock" style="${esc(vars)}"><div class="m-side"><i class="m-logo"></i><i class="m-line"></i><i class="m-line s"></i><i class="m-line"></i></div>
-      <div class="m-main"><i class="m-b"></i><i class="m-b out"></i><i class="m-b s"></i></div></div>
-      <div class="th-name"><span>${esc(t.name)}${t.note ? `<small> · auto</small>` : ""}</span>${t.id === cur ? `<span class="th-check">${svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 11, 'stroke-width="3.2"')}</span>` : ""}</div></button>`;
+// ───────── views: compact rail ─────────
+function viewRail() {
+  const pk = kbdFor("palette");
+  let h = `<div class="r-top"><button class="mark" data-cmd="sidebar" ${tip("Expand sidebar")}>${ic("panel",17)}</button>
+    <button class="rb" data-cmd="palette" data-fk="search" ${tip("Search or jump" + (pk ? " · " + pk : ""))}>${ic("search", 20)}</button></div>
+    <div class="r-sep"></div><nav class="r-nav" aria-label="Instagram">`;
+  for (const n of navItems()) {
+    h += `<button class="rb${n.on ? " on" : ""}" ${n.cmd ? `data-cmd="${n.cmd}"` : `data-go="${esc(n.path)}"`} data-fk="nav:${n.id}" ${tip(n.label + (n.badge ? ` · ${n.badge} unread` : ""))}>${ic(n.icon, 20)}${n.badge ? `<span class="badge">${cap(n.badge)}</span>` : ""}</button>`;
   }
-  h += `</div>`;
-  h += `<div class="head"><span>Who can reach you</span></div>`;
-  for (const [k, m] of Object.entries(MODES)) {
-    h += `<button class="opt" data-cmd="mode" data-mode="${k}"><div class="tx">${m.title}<small>${m.sub}</small></div><span class="radio${S.cfg.mode === k ? " on" : ""}"></span></button>`;
+  h += `</nav><div class="r-sep"></div><div class="scroll r-pins" id="scroll">`;
+  const here = herePin();
+  for (const p of arr(S.pins)) {
+    const on = here && here.id === p.id;
+    h += `<div class="rpin${on ? " on" : ""}${p.priority ? " heart" : ""}" role="button" tabindex="0" data-go="${esc(p.path)}" data-ctx="pin" data-id="${esc(p.id)}" data-fk="pin:${esc(p.id)}"
+      ${tip(p.name + (p.priority ? " ♥" : "") + (p.unread ? ` · ${p.unread} unread` : ""))}><span class="ringin">${face(p.name)}</span>${p.unread ? `<span class="badge">${cap(p.unread)}</span>` : ""}</div>`;
   }
-  h += `<div class="head"><span>Alerts</span></div>`;
-  h += sw("notify_messages", "Texts", "Pop-up when someone messages you");
-  h += sw("notify_calls", "Calls", "Rings until you answer or they hang up");
-  h += sw("show_previews", "Show message text", "Turn off to keep previews private");
-
-  const snd = (key, title, sub, list) => {
-    const cur = S.cfg[key];
-    const opts = (list || []).map(([f, l]) => `<option value="${esc(f)}"${f === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
-    return `<div class="snd"><div class="tx">${title}<small>${sub}</small></div>
-      <select class="sel" data-sound="${key}">${opts}</select>
-      <button class="icon-btn play" data-cmd="preview" data-key="${key}" title="Play">${I.play}</button></div>`;
-  };
-  const SND = S.sounds || {};
-  h += `<div class="head"><span>Sounds</span></div>`;
-  h += snd("sound_message", "Texts", "Everyone else", SND.message);
-  h += snd("sound_priority", "Hearted texts", "People you've hearted", SND.message);
-  h += snd("sound_call", "Calls", "Rings until answered", SND.call);
-
-  h += `<div class="head"><span>Hearted</span></div>
-    <div class="tags">${(S.cfg.priority || []).map((n) => `<span class="tag"><span class="hrt">${I.heart(12)}</span>${esc(n)}<button data-cmd="unprio" data-name="${esc(n)}">${I.x}</button></span>`).join("")
-      || '<span style="color:var(--sub);font-size:13px">Nobody yet. Heart someone in your circle, or add a name exactly as Instagram shows it.</span>'}</div>
-    <div class="pad"><div class="field"><input class="inp" id="prioName" placeholder="Add a name" maxlength="60"><button class="link" data-cmd="addprio">Add</button></div></div>
-    <div class="fine" style="padding-top:8px">Hearted texts stay on screen until you dismiss them and get through in Hearts only mode.</div>`;
-
-  h += `<div class="head"><span>App</span></div>`;
-  h += sw("close_to_tray", "Keep running when closed", "Stays in the tray so alerts keep coming");
-  h += sw("start_with_windows", "Start with Windows", "So you never miss a call");
-  h += sw("start_minimized", "Start hidden", "Open quietly in the tray");
-
-  h += `<div class="head"><span>Try it</span></div>
-    <div class="btns"><button class="sbtn" data-cmd="test" data-kind="message">Test text</button><button class="sbtn" data-cmd="test" data-kind="call">Test call</button></div>
-    <div class="fine">You sign in on Instagram's own page. Your login stays on this PC.</div>`;
+  const can = S.page.isThread && !here;
+  h += `<div class="rpin add${can ? " can" : ""}" role="button" tabindex="0" data-cmd="addpin" data-fk="pin:+" ${tip(can ? `Pin ${S.page.chat || "this chat"}` : "Open a chat to pin it")}>${ic("plus", 16)}</div>`;
+  h += `</div><div class="r-bot">${progressLine()}`;
+  const u = S.update || {}, name = profileName();
+  if (u.state === "ready") h += `<button class="rb upd-btn" data-cmd="installUpdate" data-fk="upd" ${tip(`Restart to update${u.version ? " to " + u.version : ""}`)}>${ic("download", 19)}</button>`;
+  h += `${alertButton()}
+    <button class="rb" data-cmd="feed" data-fk="feed" ${tip("Tune feed")}>${ic("tune", 19)}</button>
+    <button class="rb" data-cmd="accounts" data-fk="f:acct" aria-haspopup="menu" ${tip(name + " · " + status().text)}>${face("@acct:" + name, initials(name))}</button>
+    <button class="rb" data-cmd="settings" data-fk="f:settings" ${tip("Settings")}>${ic("gear", 19)}${u.state === "ready" ? '<span class="dotu"></span>' : ""}</button></div>`;
   return h;
 }
 
 // ───────── render ─────────
+const isCompact = () => !S.overlay && (S.cfg.sidebar_mode === "compact" || window.innerWidth < 140);
 function render() {
-  applyTheme(S.cfg.theme, S.theme);
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === view));
-  const tc = $("#tabCount");
-  tc.hidden = !S.unread;
-  tc.textContent = S.unread > 99 ? "99+" : String(S.unread || "");
-
-  // Don't rebuild the panel while a sound dropdown is open (it would close it).
-  if (document.activeElement && document.activeElement.tagName === "SELECT") return renderFooter();
-  const focusId = document.activeElement && document.activeElement.id;
-  const caret = focusId ? document.activeElement.selectionStart : null;
-  const scroll = $("#body").scrollTop;
-  $("#body").innerHTML = view === "prefs" ? viewPrefs() : view === "browse" ? viewBrowse() : view === "activity" ? viewActivity() : viewChats();
-  $("#body").scrollTop = scroll;
-  if (focusId && document.getElementById(focusId)) {
-    const el = document.getElementById(focusId);
-    el.focus();
-    try { el.setSelectionRange(caret, caret); } catch (_) {}
+  LK = computeLook();
+  applyLook();
+  COMPACT = isCompact();
+  if (COMPACT) activityOpen = false;
+  $("#splitter").hidden = COMPACT;
+  if (!$("#splitter").classList.contains("dragging")) $("#splitter").setAttribute("aria-valuenow", S.cfg.sidebar_width || 340);
+  // Keep focus, caret and scroll across the rebuild.
+  const ae = document.activeElement;
+  const fk = ae && rootEl.contains(ae) ? ae.dataset.fk || "" : "";
+  let caret = null;
+  if (fk && ae.tagName === "INPUT") { try { caret = [ae.selectionStart, ae.selectionEnd]; } catch (_) {} }
+  const sc = $("#scroll"), scroll = sc ? sc.scrollTop : 0;
+  const noteScroll = $(".notes-row")?.scrollLeft || 0;
+  hideTip();
+  rootEl.className = "app " + (COMPACT ? "compact" : "expanded");
+  rootEl.innerHTML = COMPACT ? viewRail() : viewFull();
+  const sc2 = $("#scroll");
+  if (sc2) sc2.scrollTop = scroll;
+  const notes = $(".notes-row");
+  if (notes) notes.scrollLeft = noteScroll;
+  if (fk) {
+    const el = rootEl.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (caret) { try { el.setSelectionRange(caret[0], caret[1]); } catch (_) {} }
+    }
   }
-  renderFooter();
+  if (!popEl.hidden && pop) {
+    const a = liveAnchor(pop.anchor);
+    if (a) { pop.anchor = a; if (a.hasAttribute("aria-haspopup")) a.setAttribute("aria-expanded", "true"); }
+    if (pop.refresh) pop.refresh();
+  }
+  checkPendingPin();
 }
+// Filtering only touches the list, so the field keeps its caret and IME state.
+function renderChatList() {
+  const l = $("#chatList");
+  if (l) l.innerHTML = chatListHtml();
+  const c = $(".flt .clr");
+  if (c) c.hidden = !query;
+}
+function optimistic(fn) { fn(); lastSig = ""; render(); }
 
-function renderFooter() {
-  const m = MODES[S.cfg.mode] || MODES.all;
-  const li = S.loggedIn;
-  $("#dot").className = "dot" + (li && S.cfg.mode !== "mute" ? " on" : "");
-  $("#capTitle").textContent = li === false ? "Signed out" : li === null ? "Connecting…" : m.title;
-  $("#capSub").textContent = li === false ? "Log in to Instagram on the right" : li === null ? "Starting Instagram" : m.sub;
-  const mb = $("#modeBtn");
-  mb.className = "icon-btn " + m.cls;
-  mb.innerHTML = m.icon();
-  $("#prefsBtn").classList.toggle("on", view === "prefs");
+function checkPendingPin() {
+  if (!pendingPin) return;
+  if (Date.now() > pendingPin.until) { pendingPin = null; return; }
+  if (S.page.isThread && looseEq(S.page.chat, pendingPin.name)) {
+    if (!herePin()) send("pin", { name: pendingPin.name, path: S.page.path });
+    pendingPin = null;
+  }
 }
 
 window.treo = {
+  alerts() { showAlerts(true); },
+  previewNote(text) {
+    if (activityOpen) { activityOpen = false; render(); }
+    requestAnimationFrame(() => {
+      if (!window.treo.draftNote(text)) {
+        send("draftUnavailable");
+        if (S.overlay) send("endOverlay");
+      }
+    });
+  },
   render(state) {
-    const prevPath = S.page.path;
-    S = state;
-    if (S.page.path !== prevPath) {
-      draft = null;
-      if (view === "chats" || view === "browse") view = sectionOf(S.page.path || "");
+    if (!state || typeof state !== "object") return;
+    let sig = "";
+    try { sig = JSON.stringify(state); } catch (_) {}
+    if (sig && sig === lastSig) return;
+    lastSig = sig;
+    const prevPath = S.page && S.page.path;
+    S = Object.assign({}, state);
+    S.cfg = S.cfg && typeof S.cfg === "object" ? S.cfg : {};
+    S.page = S.page && typeof S.page === "object" ? S.page : { path: "", chat: "", isThread: false };
+    if (S.loggedIn === false) {
+      AV.clear();
+      activityOpen = false;
+      pendingPin = null;
+      query = "";
+      if (pop?.kind === "noteForm") closePop();
+      NOTE.text = "";
+      NOTE.generated = false;
     }
+    if (prevPath !== S.page.path && pop && pop.kind === "pin") closePop();
     render();
   },
   avatar(name, url) {
     if (typeof url !== "string" || !url.startsWith("data:image/")) return;
     AV.set(norm(name), url);
-    if (view !== "prefs" && !document.activeElement?.matches("input")) render();
+    patchAvatars();
   },
 };
 
-// ───────── events ─────────
-const cycleMode = () => {
-  const order = ["all", "priority", "mute"];
-  send("setting", { key: "mode", value: order[(order.indexOf(S.cfg.mode) + 1) % 3] });
-};
+// ───────── popovers & menus ─────────
+let pop = null;        // {kind, anchor, refresh?}
+let menuActs = [];
+function placePop(rect) {
+  const W = window.innerWidth, H = window.innerHeight, m = COMPACT ? 4 : 6;
+  popEl.style.maxWidth = Math.max(60, W - 2 * m) + "px";
+  popEl.style.width = COMPACT ? W - 2 * m + "px" : "";
+  popEl.style.left = "0px"; popEl.style.top = "0px";
+  const w = popEl.offsetWidth, h = popEl.offsetHeight;
+  let left = rect.left;
+  if (COMPACT) left = m;
+  left = clamp(left, m, Math.max(m, W - w - m));
+  let top = rect.bottom + 4;
+  if (top + h > H - m) top = rect.top - h - 4;
+  top = clamp(top, m, Math.max(m, H - h - m));
+  popEl.style.left = left + "px";
+  popEl.style.top = top + "px";
+}
+function openPop(kind, anchor, html, rect, refresh) {
+  closePop();
+  popEl.innerHTML = html;
+  popEl.hidden = false;
+  popEl.setAttribute("role", kind === "quick" || kind.endsWith("Form") || kind === "pin" ? "dialog" : "menu");
+  pop = { kind, anchor, refresh };
+  placePop(rect || anchor.getBoundingClientRect());
+  if (anchor && anchor.setAttribute) anchor.setAttribute("aria-expanded", "true");
+  const first = $("input", popEl) || $(".mi:not([disabled])", popEl);
+  if (first) { first.focus({ preventScroll: true }); if (first.select) first.select(); }
+}
+function closePop(refocus) {
+  if (popEl.hidden) return;
+  if (pop && pop.kind === "noteForm") {
+    if (S.overlay) send("endOverlay");
+    clearTimeout(NOTE.qTimer);
+    clearTimeout(NOTE.timeout);
+    if (!NOTE.sent && !NOTE.sharing) send("noteEdit", { op: "close", request: ++NOTE.request });
+    popEl.removeAttribute("aria-label");
+  }
+  const a = pop && pop.anchor;
+  popEl.hidden = true;
+  popEl.innerHTML = "";
+  pop = null;
+  menuActs = [];
+  const live = liveAnchor(a);
+  if (live && live.setAttribute) live.setAttribute("aria-expanded", "false");
+  if (refocus && live) live.focus({ preventScroll: true });
+}
+// Renders replace elements; find the anchor again by its focus key.
+function liveAnchor(a) {
+  if (!a || !a.dataset) return null;
+  if (document.contains(a)) return a;
+  return a.dataset.fk ? rootEl.querySelector(`[data-fk="${CSS.escape(a.dataset.fk)}"]`) : null;
+}
+function menuHtml(items) {
+  menuActs = [];
+  return items.map((it) => {
+    if (!it) return "";
+    if (it.sep) return `<div class="msep"></div>`;
+    if (it.head) return `<div class="ph${it.name ? " name" : ""}">${esc(it.head)}</div>`;
+    const i = menuActs.push(it.run) - 1;
+    const lead = it.face ? face(it.face, initials(it.label)) : it.iconHtml || (it.icon ? ic(it.icon, 15) : "");
+    const tail = it.check ? `<span class="ck">${ic("check", 14)}</span>` : it.kbd ? `<span class="k">${esc(it.kbd)}</span>` : "";
+    return `<button class="mi${it.danger ? " danger" : ""}" role="menuitem" data-mi="${i}"${COMPACT ? ` ${tip(it.label)}` : ""}${it.disabled ? " disabled" : ""}>${lead}<span class="ml">${esc(it.label)}</span>${tail}</button>`;
+  }).join("");
+}
+function openMenu(kind, anchor, items, rect) { openPop(kind, anchor, menuHtml(items), rect); }
 
-document.addEventListener("click", (e) => {
-  const tab = e.target.closest("[data-tab]");
-  if (tab) { view = tab.dataset.tab; render(); return; }
-  const c = e.target.closest("[data-cmd]");
-  if (c) {
-    e.stopPropagation();
-    const cmd = c.dataset.cmd;
-    if (["back", "forward", "reload", "clear"].includes(cmd)) send(cmd);
-    else if (cmd === "pin") {
-      const name = ($("#pinName")?.value || "").trim();
-      if (!name) { $("#pinName")?.focus(); return; }
-      draft = null;
-      send("pin", { name, path: S.page.path });
-    } else if (cmd === "addpin") {
-      if (S.page.isThread) $("#pinName")?.focus();
-      else send("go", { path: "/direct/inbox/" });
-    } else if (cmd === "unpin") send("unpin", { id: c.dataset.id });
-    else if (cmd === "prio") { const pin = S.pins.find((p) => p.id === c.dataset.id); if (pin) send("pinPriority", { id: pin.id, on: !pin.priority }); }
-    else if (cmd === "toggle") send("setting", { key: c.dataset.key, value: !S.cfg[c.dataset.key] });
-    else if (cmd === "mode") send("setting", { key: "mode", value: c.dataset.mode });
-    else if (cmd === "theme") { S.cfg.theme = c.dataset.id; render(); send("setting", { key: "theme", value: c.dataset.id }); }
-    else if (cmd === "addprio") { const n = ($("#prioName")?.value || "").trim(); if (n) { send("priorityAdd", { name: n }); $("#prioName").value = ""; } }
-    else if (cmd === "unprio") send("priorityRemove", { name: c.dataset.name });
-    else if (cmd === "test") send("test", { kind: c.dataset.kind });
-    else if (cmd === "preview") send("preview", { sound: S.cfg[c.dataset.key] });
-    else if (cmd === "closePrefs") { view = sectionOf(S.page.path || ""); render(); }
+function copyText(text) {
+  const fallback = () => {
+    const t = document.createElement("textarea");
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } catch (_) {}
+    t.remove();
+  };
+  try { navigator.clipboard.writeText(text).catch(fallback); } catch (_) { fallback(); }
+}
+function toggleHeart(name) {
+  const p = pinFor(name), on = !isHearted(name);
+  if (on) { if (p) send("pinPriority", { id: p.id, on: true }); else send("priorityAdd", { name }); return; }
+  if (p && p.priority) send("pinPriority", { id: p.id, on: false });
+  for (const n of arr(S.cfg.priority)) if (looseEq(n, name)) send("priorityRemove", { name: n });
+}
+function pinChat(name, preview) {
+  if (S.page.isThread && looseEq(S.page.chat, name) && !herePin()) { send("pin", { name, path: S.page.path }); return; }
+  pendingPin = { name, until: Date.now() + 15000 };
+  send("openChat", { name, preview: preview || "" });
+}
+function muteItem(name) {
+  const muted = arr(S.cfg.muted_chats);
+  const on = muted.some(value => norm(value) === norm(name));
+  return { label:on ? "Unmute alerts" : "Mute alerts", icon:on ? "bell" : "moon", run:() => {
+    const value = on ? muted.filter(item => norm(item) !== norm(name)) : muted.concat(name);
+    send("set", {key:"muted_chats",value});
+  }};
+}
+function ctxItems(el) {
+  const k = el.dataset.ctx;
+  if (k === "pin") {
+    const p = pinById(el.dataset.id);
+    if (!p) return null;
+    return [{ head: p.name, name: 1 },
+      { label: "Open", icon: "open", run: () => send("go", { path: p.path }) },
+      muteItem(p.name),
+      { label: p.priority ? "Unheart" : "Heart", iconHtml: heartIc(15, p.priority), run: () => send("pinPriority", { id: p.id, on: !p.priority }) },
+      { label: "Copy name", icon: "copy", run: () => copyText(p.name) },
+      { sep: 1 },
+      { label: "Unpin", icon: "x", danger: 1, run: () => send("unpin", { id: p.id }) }];
+  }
+  if (k === "chat" || k === "act") {
+    const name = el.dataset.chat || el.dataset.name, preview = el.dataset.preview || "";
+    const p = pinFor(name), h = isHearted(name);
+    return [{ head: name, name: 1 },
+      { label: "Open", icon: "open", run: () => send("openChat", { name, preview }) },
+      muteItem(name),
+      p ? { label: "Unpin", icon: "pin", run: () => send("unpin", { id: p.id }) } : { label: "Pin", icon: "pin", run: () => pinChat(name, preview) },
+      { label: h ? "Unheart" : "Heart", iconHtml: heartIc(15, h), run: () => toggleHeart(name) },
+      { label: "Copy name", icon: "copy", run: () => copyText(name) }];
+  }
+  if (k === "bookmark") {
+    const b = arr(S.cfg.bookmarks).find((x) => x.id === el.dataset.bid);
+    if (!b) return null;
+    return [{ head: b.title || pageTitle(b.path), name: 1 },
+      { label: "Open", icon: "open", run: () => send("go", { path: b.path }) },
+      { label: "Copy link", icon: "link", run: () => copyText("https://www.instagram.com" + b.path) },
+      { sep: 1 },
+      { label: "Remove", icon: "x", danger: 1, run: () => send("bookmarkRemove", { id: b.id }) }];
+  }
+  if (k === "shortcut") {
+    const i = +el.dataset.index, s = arr(S.cfg.shortcuts)[i];
+    if (!s) return null;
+    return [{ head: s.label, name: 1 },
+      { label: "Open", icon: "open", run: () => send("go", { path: s.path }) },
+      { label: "Copy link", icon: "link", run: () => copyText("https://www.instagram.com" + s.path) },
+      { sep: 1 },
+      { label: "Remove", icon: "x", danger: 1, run: () => send("shortcutRemove", { index: i }) }];
+  }
+  return null;
+}
+function openCtx(el, rect) {
+  const items = ctxItems(el);
+  if (items) openMenu("ctx", el, items, rect);
+}
+
+function openAccounts(anchor) {
+  const active = S.activeProfile || S.cfg.active_profile || "default";
+  const list = [{ id: "default", name: "Main account" }].concat(arr(S.profiles && S.profiles.length ? S.profiles : S.cfg.profiles));
+  const items = [{ head: "Accounts" }];
+  for (const p of list) {
+    items.push({ label: p.name, face: "@acct:" + p.name, check: p.id === active, run: () => { if (p.id !== active) send("switchProfile", { id: p.id }); } });
+  }
+  items.push({ sep: 1 }, { label: "Add account…", icon: "userPlus", run: () => send("action", { id: "openSettings" }) });
+  openMenu("accounts", anchor, items);
+}
+
+function quickHtml() {
+  const item = (cmd, icon, label, sub = "") => `<button class="mi" data-cmd="${cmd}">${ic(icon,17)}<span class="ml">${esc(label)}</span><span class="k">${esc(sub)}</span></button>`;
+  return `<div class="tool-list">
+    ${item("feed","tune","Tune feed & blocks")}
+    ${item("agents","pencil","AI tools & Meta")}
+    ${item("notes","notes","Instagram Notes")}
+    ${item("bookmark","bookmark","Bookmark page",kbdFor("bookmark"))}
+    <div class="msep"></div>
+    ${item("focus","focus","Focus mode",LK.focusMode ? "On" : "Off")}
+    ${item("mode","bell","Alerts",(MODES[S.cfg.mode] || MODES.all).title)}
+    <div class="msep"></div>
+    ${item("reload","reload","Reload Instagram")}
+    ${item("settings","gear","Settings",kbdFor("settings"))}
+  </div>`;
+}
+function refreshQuick() {
+  if (!pop || pop.kind !== "quick") return;
+  const f = document.activeElement && popEl.contains(document.activeElement) ? document.activeElement.dataset.key || document.activeElement.dataset.cmd : "";
+  popEl.innerHTML = quickHtml();
+  if (f) { const el = popEl.querySelector(`[data-key="${CSS.escape(f)}"],[data-cmd="${CSS.escape(f)}"]`); if (el) el.focus({ preventScroll: true }); }
+}
+
+function formPin(anchor) {
+  const html = `<div class="pf"><div class="ph">Pin this chat</div>
+    <label class="fl" for="pinName">Name in your circle</label>
+    <input class="in" id="pinName" maxlength="60" value="${esc(S.page.chat || "")}" autocomplete="off" spellcheck="false">
+    <div class="pa"><button class="btn" data-cmd="popClose">Cancel</button><button class="btn pri" data-cmd="pinSave" data-submit>Pin</button></div></div>`;
+  openPop("pin", anchor, html);
+}
+function formShortcut(anchor) {
+  const path = S.page.path || "/";
+  const html = `<div class="pf"><div class="ph">Add shortcut</div>
+    <label class="fl" for="scLabel">Label</label>
+    <input class="in" id="scLabel" maxlength="30" value="${esc(pageTitle(path).slice(0, 30))}" autocomplete="off" spellcheck="false">
+    <div class="path" title="${esc(path)}">${esc(path)}</div>
+    <div class="pa"><button class="btn" data-cmd="popClose">Cancel</button><button class="btn pri" data-cmd="shortcutSave" data-submit>Add</button></div></div>`;
+  openPop("shortcutForm", anchor, html);
+}
+function formBookmark(anchor) {
+  const path = S.page.path || "/";
+  const cols = [];
+  for (const c of arr(S.cfg.collections).concat(arr(S.cfg.bookmarks).map((b) => b.collection))) if (c && !cols.includes(c)) cols.push(c);
+  const html = `<div class="pf"><div class="ph">Save this page</div>
+    <label class="fl" for="bmTitle">Title</label>
+    <input class="in" id="bmTitle" maxlength="120" value="${esc(pageTitle(path))}" autocomplete="off" spellcheck="false">
+    <label class="fl" for="bmCol">Collection</label>
+    <select class="in" id="bmCol"><option value="">No collection</option>${cols.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}<option value="__new">New collection…</option></select>
+    <input class="in" id="bmNew" maxlength="40" placeholder="Collection name" style="margin-top:6px" hidden autocomplete="off">
+    <div class="path" title="${esc(path)}">${esc(path)}</div>
+    <div class="pa"><button class="btn" data-cmd="popClose">Cancel</button><button class="btn pri" data-cmd="bmSave" data-submit>Save</button></div></div>`;
+  openPop("bookmarkForm", anchor, html);
+}
+
+// ───────── your note, edited here ─────────
+// Instagram's own note editor runs in Treogram's hidden tab (the hub forwards `noteEdit`
+// commands there); this pop-up mirrors it, so the page you're looking at never changes.
+// Keep an unfinished text draft in this sidebar only. Never persist it to Instagram storage.
+const NOTE = { text: "", request: 0, qTimer: 0, timeout: 0, generated: false };
+const noteLength = () => Array.from(NOTE.text).length;
+const noteCanShare = () => NOTE.ready && !NOTE.busy && NOTE.audience && !NOTE.songs
+  && noteLength() <= 60 && !!(NOTE.text.trim() || NOTE.song);
+function noteSongRow(s, i) {
+  const art = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.cover) ? `<img class="ncov" src="${esc(s.cover)}" alt="">` : `<span class="ncov">♫</span>`;
+  const meta = [s.artist, s.dur].filter(Boolean).join(" · ");
+  return `<button class="nrow" data-cmd="notePick" data-i="${i}">${art}<span class="ntx"><b>${esc(s.title)}</b><small>${esc(meta)}</small></span></button>`;
+}
+function noteListHtml() {
+  if (NOTE.searching) return `<div class="nmsg">Searching…</div>`;
+  if (!NOTE.songs || !NOTE.songs.length) return `<div class="nmsg">${NOTE.q ? "No songs found" : "Type to search Instagram's music"}</div>`;
+  return NOTE.songs.map(noteSongRow).join("");
+}
+function noteSongHtml() {
+  if (NOTE.songs) {
+    return `<div class="nsearch"><input class="in" id="noteQ" maxlength="60" aria-label="Search music" placeholder="Search music" value="${esc(NOTE.q)}" autocomplete="off" spellcheck="false">` +
+      `<button class="btn sm" data-cmd="noteSongCancel">Back</button></div><div class="nlist" id="noteList">${noteListHtml()}</div>`;
+  }
+  if (NOTE.song) {
+    return `<div class="nchip"><span class="nmi">♫</span><span class="ntx"><b>${esc(NOTE.song.title)}</b><small>${esc(NOTE.song.artist)}</small></span>` +
+      `<button class="ib nx" data-cmd="noteSongRemove" aria-label="Remove song" ${tip("Remove song")}>×</button></div>`;
+  }
+  return `<button class="btn sm nadd" data-cmd="noteSongAdd">♫ Add a song</button>`;
+}
+function noteStatusHtml() {
+  if (NOTE.error) return `<span class="nerr">${esc(NOTE.error)}</span>`;
+  if (NOTE.busy) return esc(NOTE.busy);
+  if (noteLength() > 60) return '<span class="nerr">Shorten your note to 60 characters.</span>';
+  if (!NOTE.audience) return "Open Instagram to check your audience and share.";
+  return esc(NOTE.audience);
+}
+function noteFormHtml() {
+  const quick = ["❤️","😂","🔥","🥹","✨","💭"].map((em) => `<button data-cmd="noteEmoji" aria-label="Insert ${em}">${em}</button>`).join("");
+  return `<div class="pf nf"><div class="ntitle"><b>Your note</b><small id="noteHint">${NOTE.generated ? "Review AI draft" : "Visible for 24h"}</small></div>
+    <textarea class="in nta" aria-label="Your note" aria-describedby="noteCount noteStatus" id="noteText" maxlength="240" rows="3" placeholder="Share a thought…" spellcheck="true">${esc(NOTE.text)}</textarea>
+    <div class="nquick">${quick}<span class="ncount" id="noteCount">${noteLength()}/60</span></div>
+    <div id="noteSuggestion" class="nsuggestion" hidden>
+      <div class="ntools"><b>AI suggestion</b><button data-cmd="noteCopySuggestion">Copy</button><button data-cmd="noteDismissSuggestion">Dismiss</button></div>
+      <textarea readonly rows="3" aria-label="AI suggestion"></textarea>
+    </div>
+    <div id="noteSong">${noteSongHtml()}</div>
+    <div class="nst" id="noteStatus" role="status">${noteStatusHtml()}</div>
+    <div class="ntools"><button data-cmd="noteCopy">Copy text</button><button data-cmd="notes" title="Choose an audience or use more controls in Instagram. Copy your draft first.">Open in Instagram</button></div>
+    <div class="pa"><button class="btn" data-cmd="noteDiscard">Discard</button><button class="btn pri" id="noteShareBtn" data-cmd="noteShare" title="Share note (Ctrl+Enter)">Share</button></div></div>`;
+}
+function paintNote(part) {
+  if (!pop || pop.kind !== "noteForm") return;
+  if (part === "list") { const l = $("#noteList", popEl); if (l) l.innerHTML = noteListHtml(); }
+  else if (part === "song") {
+    const box = $("#noteSong", popEl);
+    if (box) box.innerHTML = noteSongHtml();
+    const q = $("#noteQ", popEl);
+    if (q && NOTE.songs) { q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); }
+  }
+  const st = $("#noteStatus", popEl);
+  if (st) st.innerHTML = noteStatusHtml();
+  $("#noteShareBtn", popEl).disabled = !noteCanShare();
+  $("#noteText", popEl).readOnly = NOTE.sharing;
+  for (const n of $$("#noteSong button, #noteQ", popEl)) n.disabled = !!NOTE.busy || !NOTE.ready;
+  for (const n of $$(".ntools button, .nquick button, [data-cmd=noteDiscard]", popEl)) n.disabled = NOTE.sharing;
+  $("[data-cmd=noteCopy]", popEl).disabled = !NOTE.text.trim() || NOTE.sharing;
+  const anchor = liveAnchor(pop.anchor);
+  if (anchor) placePop(anchor.getBoundingClientRect());
+}
+function openNoteForm(anchor, withSong) {
+  Object.assign(NOTE, { song: null, songs: null, q: "", searching: false, withSong, busy: "", error: "", audience: "", sent: false, ready: false, sharing: false });
+  openPop("noteForm", anchor, noteFormHtml());
+  popEl.setAttribute("aria-label", "Your note");
+  $("#noteText", popEl).focus({ preventScroll: true });
+  noteRequest("open", "Opening Instagram’s note editor…");
+}
+// The native assistant hands off text only. Never replace a draft, attach a song
+// or send the suggestion to the Instagram editor without the user's Share action.
+window.treo.draftNote = (text) => {
+  const anchor = $(".note.you", rootEl);
+  if (typeof text !== "string" || !text.trim() || !anchor?.getClientRects().length || S.loggedIn === false) return false;
+  if (pop?.kind === "noteForm" && NOTE.sharing) return false;
+  anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (pop?.kind !== "noteForm") openNoteForm(anchor, false);
+  const field = $("#noteText", popEl), suggestion = $("#noteSuggestion", popEl);
+  const draft = text.trim().replace(/\s*\n\s*/g, " ");
+  if (field.value || NOTE.song || NOTE.songs) {
+    suggestion.hidden = false;
+    $("textarea", suggestion).value = draft;
+    $("[data-cmd=noteCopySuggestion]", suggestion).textContent = "Copy";
+    paintNote();
+  } else {
+    suggestion.hidden = true;
+    NOTE.generated = true;
+    $("#noteHint", popEl).textContent = "Review AI draft";
+    field.value = draft;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  field.focus({ preventScroll: true });
+  return true;
+};
+function noteRequest(op, busy, data) {
+  const request = ++NOTE.request;
+  NOTE.error = "";
+  NOTE.busy = busy;
+  clearTimeout(NOTE.timeout);
+  NOTE.timeout = setTimeout(() => {
+    if (request !== NOTE.request) return;
+    ++NOTE.request;
+    NOTE.ready = NOTE.searching = NOTE.sharing = false;
+    NOTE.songs = null;
+    NOTE.busy = "";
+    NOTE.error = op === "share" ? "Check your note in Messages before trying again." : "Instagram didn’t respond. Copy your text and try Messages.";
+    paintNote("song");
+  }, 14000);
+  paintNote();
+  send("noteEdit", { op, request, ...data });
+}
+function noteSearch(now) {
+  clearTimeout(NOTE.qTimer);
+  clearTimeout(NOTE.timeout);
+  ++NOTE.request;
+  NOTE.searching = true;
+  paintNote("list");
+  const go = () => noteRequest("search", "", { q: NOTE.q });
+  if (now) go(); else NOTE.qTimer = setTimeout(go, 350);
+}
+// Progress from the hidden tab.
+window.treo.noteEdit = (st) => {
+  if (!st || st.request !== NOTE.request || !pop || pop.kind !== "noteForm") return;
+  clearTimeout(NOTE.timeout);
+  if (st.shared && NOTE.sharing) { NOTE.text = ""; NOTE.generated = false; NOTE.sent = true; closePop(true); return; }
+  NOTE.busy = "";
+  if (st.error) {
+    NOTE.error = String(st.error);
+    if (NOTE.sharing || !st.open && !NOTE.songs) NOTE.ready = false;
+    NOTE.searching = NOTE.sharing = false;
+    paintNote(NOTE.songs ? "list" : undefined);
     return;
   }
-  const ch = e.target.closest("[data-chat]");
-  if (ch) { send("openChat", { name: ch.dataset.chat, preview: ch.dataset.preview }); return; }
-  const g = e.target.closest("[data-go]");
-  if (g) send("go", { path: g.dataset.go });
+  NOTE.error = "";
+  if (typeof st.audience === "string") NOTE.audience = st.audience;
+  if (st.ready && st.open) NOTE.ready = true;
+  const hadSong = JSON.stringify(NOTE.song);
+  if ("song" in st && st.open) NOTE.song = st.song && typeof st.song === "object" ? { title: String(st.song.title || ""), artist: String(st.song.artist || "") } : null;
+  if (Array.isArray(st.songs)) {
+    if (NOTE.songs && String(st.q || "") === NOTE.q) { NOTE.songs = st.songs.slice(0, 12); NOTE.searching = false; paintNote("list"); }
+    return;
+  }
+  if (st.picked) { NOTE.songs = null; NOTE.busy = ""; paintNote("song"); return; }
+  if (st.ready && NOTE.withSong && !NOTE.song) { NOTE.withSong = false; cmd("noteSongAdd"); return; }
+  paintNote(JSON.stringify(NOTE.song) !== hadSong && !NOTE.songs ? "song" : undefined);
+};
+// Typing in the note and the song search.
+document.addEventListener("input", (e) => {
+  if (e.target.id === "noteText") {
+    NOTE.text = e.target.value.replace(/\n/g, " ");
+    if (NOTE.text !== e.target.value) e.target.value = NOTE.text;
+    $("[data-cmd=noteCopy]", popEl).textContent = "Copy text";
+    const c = $("#noteCount", popEl);
+    if (c) c.textContent = `${noteLength()}/60`;
+    paintNote();
+  } else if (e.target.id === "noteQ") { NOTE.q = e.target.value; noteSearch(false); }
 });
+// Only deliberate Ctrl+Enter or the Share button publishes a note.
+window.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (!pop || pop.kind !== "noteForm" || !(t instanceof Element) || e.isComposing) return;
+  if (t.id === "noteQ" && (e.key === "Enter" || e.key === "Escape")) {
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Enter") noteSearch(true); else cmd("noteSongCancel");
+  } else if (t.id === "noteText" && e.key === "Enter") {
+    e.preventDefault(); e.stopPropagation();
+    if (e.ctrlKey && !e.repeat) cmd("noteShare");
+  }
+}, true);
+function noteCmd(name, el) {
+  switch (name) {
+    case "noteDiscard": NOTE.text = ""; NOTE.generated = false; closePop(true); return true;
+    case "noteDismissSuggestion": $("#noteSuggestion", popEl).hidden = true; paintNote(); return true;
+    case "noteCopy": case "noteCopySuggestion": {
+      const t = $(name === "noteCopy" ? "#noteText" : "#noteSuggestion textarea", popEl);
+      t.select();
+      try { el.textContent = document.execCommand("copy") ? "Copied" : "Press Ctrl+C"; }
+      catch (_) { el.textContent = "Press Ctrl+C"; }
+      return true;
+    }
+    case "noteEmoji": {
+      const t = $("#noteText", popEl);
+      t.setRangeText(el.textContent, t.selectionStart, t.selectionEnd, "end");
+      t.dispatchEvent(new Event("input", { bubbles: true }));
+      t.focus({ preventScroll: true });
+      return true;
+    }
+    case "noteSongAdd": NOTE.songs = []; NOTE.q = ""; paintNote("song"); noteSearch(true); return true;
+    case "noteSongCancel": clearTimeout(NOTE.qTimer); NOTE.songs = null; NOTE.searching = false; paintNote("song"); noteRequest("closePicker", "Closing music…"); return true;
+    case "notePick": noteRequest("pick", "Adding the song…", { i: +el.dataset.i || 0 }); return true;
+    case "noteSongRemove": noteRequest("removeSong", "Removing the song…"); return true;
+    case "noteShare":
+      if (!noteCanShare()) return true;
+      NOTE.sharing = true;
+      noteRequest("share", "Sharing…", { text: NOTE.text.trim(), audience: NOTE.audience, song: NOTE.song?.title || "" });
+      return true;
+  }
+  return false;
+}
 
-$("#prefsBtn").addEventListener("click", () => { view = view === "prefs" ? sectionOf(S.page.path || "") : "prefs"; render(); });
-$("#modeBtn").addEventListener("click", cycleMode);
-$("#capTx").addEventListener("click", cycleMode);
-document.addEventListener("change", (e) => {
-  if (e.target.dataset && e.target.dataset.sound) send("setting", { key: e.target.dataset.sound, value: e.target.value });
+// ───────── commands ─────────
+function cycleMode() {
+  const order = ["all", "priority", "mute"];
+  const next = order[(order.indexOf(S.cfg.mode) + 1) % 3];
+  optimistic(() => { S.cfg = Object.assign({}, S.cfg, { mode: next }); });
+  send("setting", { key: "mode", value: next });
+}
+function toggleSection(id) {
+  const set = new Set(arr(S.cfg.collapsed));
+  const opening = set.has(id);
+  opening ? set.delete(id) : set.add(id);
+  const value = Array.from(set);
+  animSec = opening ? id : "";
+  optimistic(() => { S.cfg = Object.assign({}, S.cfg, { collapsed: value }); });
+  animSec = "";
+  send("set", { key: "collapsed", value });
+}
+function cmd(name, el) {
+  if (noteCmd(name, el)) return;
+  switch (name) {
+    case "back": case "forward": case "reload": case "clear": closePop(); send(name); break;
+    case "feed": case "agents": case "sidebar": case "notificationSettings": case "bookmark":
+      if (name === "sidebar" && S.overlay) { closePop(); send("endOverlay"); break; }
+      closePop(); send("action", { id: name }); break;
+    case "alerts": showAlerts(!activityOpen); break;
+    case "backToChats": showAlerts(false); break;
+    case "activityFilter": activityFilter = el.dataset.id; render(); $("#scroll").scrollTop = 0; break;
+    case "filter":
+      filterOpen = !filterOpen;
+      if (!filterOpen) query = "";
+      if (filterOpen && isCollapsed("chats")) toggleSection("chats"); else render();
+      if (filterOpen) $("#chatFilter")?.focus();
+      break;
+    case "palette": closePop(); send("palette"); break;
+    case "notes": closePop(); send("action", { id: "notes" }); break;
+    case "noteEdit": if (pop && pop.kind === "noteForm") closePop(true); else openNoteForm(el, false); break;
+    case "noteMusic": if (pop && pop.kind === "noteForm") closePop(true); else openNoteForm(el, true); break;
+    case "openNote": closePop(); send("openNote", { name: el.dataset.name || "" }); break;
+    case "closeNote": closePop(); send("closeNote"); break;
+    case "collapse": toggleSection(el.dataset.sec); break;
+    case "prio": { const p = pinById(el.dataset.id); if (p) send("pinPriority", { id: p.id, on: !p.priority }); break; }
+    case "unpin": send("unpin", { id: el.dataset.id }); break;
+    case "addpin":
+      if (!S.page.isThread) { send("go", { path: "/direct/inbox/" }); break; }
+      if (herePin()) break;
+      if (COMPACT) send("pin", { name: (S.page.chat || "Chat").slice(0, 60), path: S.page.path });
+      else if (pop && pop.kind === "pin") closePop(true);
+      else formPin(el);
+      break;
+    case "pinSave": {
+      const i = $("#pinName"), n = (i && i.value || "").trim();
+      if (!n) { i && i.focus(); break; }
+      send("pin", { name: n, path: S.page.path });
+      closePop(true);
+      break;
+    }
+    case "shortcutAdd": if (pop && pop.kind === "shortcutForm") closePop(true); else formShortcut(el); break;
+    case "shortcutSave": {
+      const i = $("#scLabel"), label = (i && i.value || "").trim();
+      if (!label) { i && i.focus(); break; }
+      send("shortcutAdd", { label, path: S.page.path });
+      closePop(true);
+      break;
+    }
+    case "shortcutRemove": send("shortcutRemove", { index: +el.dataset.index }); break;
+    case "bookmarkAdd": if (pop && pop.kind === "bookmarkForm") closePop(true); else formBookmark(el); break;
+    case "bmSave": {
+      const t = ($("#bmTitle") || {}).value || "", sel = ($("#bmCol") || {}).value || "";
+      const collection = (sel === "__new" ? ($("#bmNew") || {}).value || "" : sel).trim().slice(0, 40);
+      send("bookmarkAdd", { path: S.page.path, title: t.trim().slice(0, 120) || pageTitle(S.page.path), collection });
+      closePop(true);
+      break;
+    }
+    case "bookmarkRemove": send("bookmarkRemove", { id: el.dataset.id }); break;
+    case "filterClear": query = ""; { const f = $("#chatFilter"); if (f) { f.value = ""; f.focus(); } } renderChatList(); break;
+    case "mode": cycleMode(); break;
+    case "focus": {
+      const v = !LK.focusMode;
+      optimistic(() => { S.cfg = Object.assign({}, S.cfg, { focus_mode: v }); if (S.look) S.look = Object.assign({}, S.look, { focusMode: v }); });
+      send("set", { key: "focus_mode", value: v });
+      break;
+    }
+    case "quick":
+      if (pop && pop.kind === "quick") closePop(true);
+      else { openPop("quick", el, quickHtml(), null, refreshQuick); }
+      break;
+    case "accounts": if (pop && pop.kind === "accounts") closePop(true); else openAccounts(el); break;
+    case "qs": {
+      const k = el.dataset.key, v = !S.cfg[k];
+      optimistic(() => { S.cfg = Object.assign({}, S.cfg, { [k]: v }); });
+      send("setting", { key: k, value: v });
+      break;
+    }
+    case "hear": send("preview", { sound: S.cfg[el.dataset.key] || "" }); break;
+    case "test": send("test", { kind: el.dataset.kind }); break;
+    case "settings": closePop(); send("action", { id: "openSettings" }); break;
+    case "installUpdate": send("action", { id: "installUpdate" }); break;
+    case "popClose": closePop(true); break;
+  }
+}
+
+// ───────── events ─────────
+document.addEventListener("click", (e) => {
+  const mi = e.target.closest("[data-mi]");
+  if (mi && popEl.contains(mi)) { const fn = menuActs[+mi.dataset.mi]; closePop(true); if (fn) fn(); return; }
+  const c = e.target.closest("[data-cmd]");
+  if (c) { if (!c.disabled) cmd(c.dataset.cmd, c); return; }
+  const ch = e.target.closest("[data-chat]");
+  if (ch) { send("openChat", { name: ch.dataset.chat, preview: ch.dataset.preview || "" }); if (activityOpen) showAlerts(false); return; }
+  const g = e.target.closest("[data-go]");
+  if (g) { send("go", { path: g.dataset.go }); if (activityOpen) showAlerts(false); }
+});
+document.addEventListener("mousedown", (e) => {
+  if (popEl.hidden || popEl.contains(e.target)) return;
+  const a = liveAnchor(pop && pop.anchor);
+  if (a && a.contains(e.target)) return; // the toggle handles it
+  closePop();
+});
+document.addEventListener("contextmenu", (e) => {
+  if (e.target.closest("input, textarea, select")) return; // native menu for text editing
+  e.preventDefault();
+  const t = e.target.closest("[data-ctx]");
+  if (t) openCtx(t, { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY });
+  else closePop();
 });
 document.addEventListener("input", (e) => {
-  if (e.target.id === "pinName") draft = e.target.value;
-  if (e.target.id === "chatSearch") { query = e.target.value; render(); }
+  if (e.target.id === "chatFilter") { query = e.target.value; renderChatList(); }
 });
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter") return;
-  if (e.target.id === "pinName") $('[data-cmd="pin"]')?.click();
-  if (e.target.id === "prioName") $('[data-cmd="addprio"]')?.click();
+document.addEventListener("change", (e) => {
+  if (e.target.id === "bmCol") {
+    const n = $("#bmNew");
+    if (n) { n.hidden = e.target.value !== "__new"; if (!n.hidden) n.focus(); }
+  }
 });
-document.addEventListener("contextmenu", (e) => e.preventDefault());
 
-setInterval(() => { if (view === "activity" && S.activity.length && !document.activeElement?.matches("input")) render(); }, 30000);
+// Combos are built exactly like config::normalize_combo: Ctrl, Alt, Shift order; letters upper-case.
+const CODE_KEYS = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]",
+  Backslash: "\\", Minus: "-", Equal: "=", Backquote: "`" };
+function comboOf(e) {
+  const k = e.key || "";
+  if (["Control", "Shift", "Alt", "Meta", "AltGraph", "OS"].includes(k) || e.metaKey) return "";
+  let key;
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+  else if (/^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+  else if (e.code === "Space" || k === " ") key = "Space";
+  else if (CODE_KEYS[e.code]) key = CODE_KEYS[e.code];
+  else if (k === "Esc") key = "Escape";
+  else if (k.length === 1) key = k.toUpperCase();
+  else key = k;
+  return (e.ctrlKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + key;
+}
+function moveFocus(list, cur, dir) {
+  if (!list.length) return;
+  const i = list.indexOf(cur);
+  const n = list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : clamp(i + dir, 0, list.length - 1)];
+  if (n) { n.focus(); n.scrollIntoView({ block: "nearest" }); }
+}
+document.addEventListener("keydown", (e) => {
+  const t = e.target instanceof Element ? e.target : document.body;
+  const inText = t.matches("input, textarea, select, [contenteditable]");
+  if (e.key === "Escape" && activityOpen && popEl.hidden) { e.preventDefault(); showAlerts(false); return; }
+
+  if (!popEl.hidden) {
+    if (e.key === "Escape") { e.preventDefault(); closePop(true); return; }
+    if (popEl.contains(t)) {
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !inText) {
+        e.preventDefault();
+        moveFocus($$(".mi:not([disabled])", popEl), t.closest(".mi"), e.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (e.key === "Enter" && t.tagName === "INPUT") {
+        e.preventDefault();
+        const b = $("[data-submit]", popEl);
+        if (b) b.click();
+        return;
+      }
+    }
+  }
+
+  const combo = comboOf(e);
+  if (combo) {
+    const last = combo.split("+").pop();
+    const hasMod = e.ctrlKey || e.altKey || /^F\d{1,2}$/.test(last);
+    if (hasMod || !inText) {
+      const id = LK.keys[combo] || (combo === "Ctrl+K" ? "palette" : "");
+      if (id) {
+        e.preventDefault();
+        closePop();
+        if (id === "palette") send("palette"); else send("action", { id });
+        return;
+      }
+    }
+  }
+
+  if (t.id === "chatFilter") {
+    if (e.key === "ArrowDown") { const f = $("#chatList .chat"); if (f) { e.preventDefault(); f.focus(); } }
+    else if (e.key === "Enter") { const f = $("#chatList .chat"); if (f) { e.preventDefault(); f.click(); } }
+    else if (e.key === "Escape" && query) { e.preventDefault(); t.value = ""; query = ""; renderChatList(); }
+    return;
+  }
+  if (inText) return;
+
+  const row = t.closest(".chat");
+  if (row && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+    e.preventDefault();
+    const list = $$("#chatList .chat");
+    if (e.key === "Home") moveFocus(list, null, 1);
+    else if (e.key === "End") moveFocus(list, null, -1);
+    else if (e.key === "ArrowUp" && list.indexOf(row) === 0) { const f = $("#chatFilter"); if (f) f.focus(); }
+    else moveFocus(list, row, e.key === "ArrowDown" ? 1 : -1);
+    return;
+  }
+  if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && t.closest("[data-ctx]")) {
+    e.preventDefault();
+    const el = t.closest("[data-ctx]");
+    openCtx(el, el.getBoundingClientRect());
+    return;
+  }
+  // Rows are divs with role=button: Enter/Space activate them like buttons.
+  if ((e.key === "Enter" || e.key === " ") && t.getAttribute("role") === "button" && t.tagName !== "BUTTON") {
+    e.preventDefault();
+    t.click();
+  }
+});
+
+// Compact rail tooltips: drawn inside the rail (the webview can't paint outside its bounds).
+let tipFor = null;
+function showTip(el) {
+  const text = el.dataset.tip;
+  if (!text || !COMPACT) return;
+  tipFor = el;
+  tipEl.textContent = text;
+  tipEl.hidden = false;
+  const W = window.innerWidth, H = window.innerHeight, r = el.getBoundingClientRect();
+  tipEl.style.left = "4px";
+  tipEl.style.width = W - 8 + "px";
+  const h = tipEl.offsetHeight;
+  let top = r.bottom + 4;
+  if (top + h > H - 4) top = r.top - h - 4;
+  tipEl.style.top = clamp(top, 4, H - h - 4) + "px";
+}
+function hideTip() { tipFor = null; tipEl.hidden = true; }
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (t && t !== tipFor && (popEl.hidden || popEl.contains(t))) showTip(t);
+  else if (!t && tipFor) hideTip();
+});
+document.addEventListener("focusin", (e) => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (t && popEl.hidden && t.matches(":focus-visible")) showTip(t); else hideTip();
+});
+document.addEventListener("mouseleave", hideTip);
+document.addEventListener("scroll", hideTip, true);
+
+// The webview itself changes width during the drag. Screen space is stable on both sides.
+const splitter = $("#splitter");
+let drag = null, pendingWidth = 0;
+function resizeSidebar(value, done) {
+  const width = clamp(Math.round(value), 280, 560);
+  splitter.setAttribute("aria-valuenow", width);
+  if (done) S.cfg.sidebar_width = width;
+  send("resizeSidebar", {width,done});
+}
+splitter.addEventListener("pointerdown", e => {
+  if (e.button || !e.isPrimary || drag) return;
+  e.preventDefault();
+  closePop();
+  splitter.setPointerCapture(e.pointerId);
+  const start = clamp(window.innerWidth, 280, 560);
+  drag = {x:e.screenX, start, id:e.pointerId, width:start, original:S.cfg.sidebar_width || 340,
+    factor:(S.cfg.sidebar_side === "right" ? -1 : 1) * 100 / (S.cfg.ui_scale || 100)};
+  splitter.classList.add("dragging");
+});
+splitter.addEventListener("pointermove", e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  drag.width = drag.start + (e.screenX - drag.x) * drag.factor;
+  if (!pendingWidth) pendingWidth = requestAnimationFrame(() => {
+    pendingWidth = 0;
+    if (drag) resizeSidebar(drag.width, false);
+  });
+});
+function endResize(cancel) {
+  if (!drag) return;
+  const {id, width, original} = drag;
+  drag = null;
+  cancelAnimationFrame(pendingWidth);
+  pendingWidth = 0;
+  splitter.classList.remove("dragging");
+  if (splitter.hasPointerCapture(id)) splitter.releasePointerCapture(id);
+  resizeSidebar(cancel ? original : width, true);
+}
+splitter.addEventListener("pointerup", () => endResize(false));
+splitter.addEventListener("lostpointercapture", () => endResize(false));
+splitter.addEventListener("pointercancel", () => endResize(true));
+window.addEventListener("blur", () => endResize(false));
+window.addEventListener("keydown", e => { if (drag && e.key === "Escape") { e.preventDefault(); endResize(true); } });
+splitter.addEventListener("dblclick", () => resizeSidebar(340,true));
+splitter.addEventListener("keydown", e => {
+  const step = (S.cfg.sidebar_side === "right" ? -1 : 1) * (e.shiftKey ? 40 : 10);
+  const current = S.cfg.sidebar_width || 340;
+  const value = {Home:280, End:560, ArrowLeft:current-step, ArrowRight:current+step, Enter:340}[e.key];
+  if (value !== undefined) { e.preventDefault(); e.stopPropagation(); resizeSidebar(value,true); }
+});
+
+let wasCompact = null;
+window.addEventListener("resize", () => {
+  closePop();
+  if (isCompact() !== wasCompact) { wasCompact = isCompact(); render(); }
+});
+
+// Relative times tick without re-rendering.
+setInterval(() => { for (const el of $$("[data-ts]")) el.textContent = ago(+el.dataset.ts); }, 30000);
+
 render();
+wasCompact = COMPACT;
 send("ready");
+
+// ───────── dev preview (plain browser, no hub) ─────────
+setTimeout(() => {
+  if (!isDev()) return;
+  const now = Date.now(), min = 60000;
+  const q = new URLSearchParams(location.search);
+  const grape = { id: "grape", name: "Grape", mode: "dark", bg: "#1b1828", surface: "#221e33", hi: "#2a253f", btn: "#332d4b", press: "#40385d",
+    sep: "#2f2945", text: "#f1edff", sub: "#a99fc9", dim: "#776d99", accent: "#9333ea", accent2: "#a855f7", bubble: "#2e2843",
+    ring: "linear-gradient(45deg,#f0abfc,#c084fc 40%,#9333ea 70%,#6366f1)" };
+  const arctic = { id: "arctic", name: "Arctic", mode: "light", bg: "#f6f9fc", surface: "#edf2f8", hi: "#e3eaf3", btn: "#dae3ee", press: "#c9d6e6",
+    sep: "#dce4ee", text: "#142033", sub: "#5b6b82", dim: "#8b99ad", accent: "#2563eb", accent2: "#1d4ed8", bubble: "#e3eaf3",
+    ring: "linear-gradient(45deg,#a5f3fc,#38bdf8 35%,#3b82f6 65%,#6366f1)" };
+  const names = ["Maya Chen", "Jonas Weber", "Priya Raman", "Leo Martins", "Ava Thompson", "Kenji Sato", "Sofia Rossi",
+    "Noah Kim", "Fatima Zahra", "Elliot Park", "Ines Duarte", "Theo Laurent"];
+  const previews = ["see you at 7 then", "Sent a reel by @studio.north", "haha that's perfect", "Can you send the file?",
+    "You: on my way", "Liked a message", "ok!", "Voice message · 0:42", "You sent an attachment", "thank you so much",
+    "Let's do Friday", "Seen"];
+  const times = ["2m", "14m", "1h", "3h", "5h", "8h", "1d", "1d", "2d", "4d", "1w", "2w"];
+  const D = {
+    cfg: {
+      mode: "all", priority: ["Priya Raman"], notify_messages: true, notify_calls: true, show_previews: true,
+      sound_message: "ping.wav", sound_call: "ring.wav", density: "comfortable", radius: 6, sidebar_side: "left",
+      sidebar_mode: q.has("compact") ? "compact" : "expanded", collapsed: [], focus_mode: false, messages_only: false,
+      shortcuts: [{ label: "Message requests", path: "/direct/requests/" }, { label: "@studio.north", path: "/studio.north/" }, { label: "Saved posts", path: "/treo.user/saved/" }],
+      collections: ["Recipes", "Design"],
+      bookmarks: [
+        { id: "b1", title: "Miso salmon in 20 minutes", path: "/p/C1aB2cD3eF/", collection: "Recipes", ts: now - 3 * 3600e3 },
+        { id: "b2", title: "Sourdough starter guide", path: "/reel/C9xY8z7W/", collection: "Recipes", ts: now - 86400e3 },
+        { id: "b3", title: "Type specimen poster", path: "/p/C5kL4mN3/", collection: "Design", ts: now - 2 * 86400e3 },
+        { id: "b4", title: "@grid.systems", path: "/grid.systems/", collection: "Design", ts: now - 5 * 86400e3 },
+        { id: "b5", title: "Concert dates", path: "/p/C7qR6sT5/", collection: "", ts: now - 6 * 86400e3 },
+      ],
+      profiles: [{ id: "studio", name: "Studio account" }, { id: "alt", name: "Photo diary" }], active_profile: "default",
+    },
+    look: {
+      themeId: q.has("ig") ? "instagram" : q.has("light") ? "arctic" : "grape",
+      theme: q.has("ig") ? null : q.has("light") ? arctic : grape,
+      fontStack: "\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif", density: "comfortable", radius: 6,
+      reducedMotion: false, colorblind: "none", highContrast: false, focusMode: false, messagesOnly: false, keys: DEFAULT_KEYS,
+    },
+    pins: [
+      { id: "340282366", name: "Maya Chen", path: "/direct/t/340282366/", priority: true, unread: 2 },
+      { id: "340282367", name: "Priya Raman", path: "/direct/t/340282367/", priority: true, unread: 0 },
+      { id: "340282368", name: "Jonas Weber", path: "/direct/t/340282368/", priority: false, unread: 14 },
+      { id: "340282369", name: "Family", path: "/direct/t/340282369/", priority: false, unread: 0 },
+      { id: "340282370", name: "Leo Martins", path: "/direct/t/340282370/", priority: false, unread: 0 },
+    ],
+    activity: [
+      { kind: "message", name: "Maya Chen", body: "see you at 7 then", ts: now - 2 * min, priority: true },
+      { kind: "missed", name: "Jonas Weber", body: "", ts: now - 40 * min, priority: false },
+      { kind: "call", name: "Priya Raman", body: "Video call", ts: now - 3 * 3600e3, priority: true },
+      { kind: "message", name: "Kenji Sato", body: "Sent a reel by @studio.north", ts: now - 26 * 3600e3, priority: false },
+    ],
+    page: { path: "/direct/t/340282371/", chat: "Ava Thompson", isThread: true },
+    theme: q.has("light") ? "light" : "dark",
+    chats: names.map((name, i) => ({ name, preview: previews[i], time: times[i], unread: i === 0 || i === 2 || i === 5 })),
+    sounds: { message: [["ping.wav", "Ping"]], call: [["ring.wav", "Ring"]] },
+    notes: [
+      { name: "Your note", text: "", you: true },
+      { name: "Maya Chen", text: "Golden Hour · JVKE", music: true },
+      { name: "Jonas Weber", text: "gym then pizza" },
+    ],
+    profile: "/treo.user/", loggedIn: true, unread: 5,
+    update: { state: q.has("downloading") ? "downloading" : "ready", version: "0.2.1", progress: 0.42 },
+    profiles: [{ id: "studio", name: "Studio account" }, { id: "alt", name: "Photo diary" }], activeProfile: "default", version: "0.2.0",
+  };
+  if (q.has("loading")) D.chats = [];
+  window.__treoDemo = D;
+  const push = () => window.treo.render(JSON.parse(JSON.stringify(D)));
+  // A tiny fake hub so the preview reacts to clicks.
+  devHook = (m) => {
+    const c = D.cfg;
+    switch (m.t) {
+      case "set": c[m.key] = m.value; if (m.key === "focus_mode") D.look.focusMode = m.value; if (m.key === "messages_only") D.look.messagesOnly = m.value; break;
+      case "setting": c[m.key] = m.value; break;
+      case "pin": { const id = (m.path.match(/\/t\/([^/]+)/) || [])[1]; if (id && !D.pins.some((p) => p.id === id)) D.pins.push({ id, name: m.name, path: `/direct/t/${id}/`, priority: false, unread: 0 }); break; }
+      case "unpin": D.pins = D.pins.filter((p) => p.id !== m.id); break;
+      case "pinPriority": D.pins.forEach((p) => { if (p.id === m.id) p.priority = m.on; }); break;
+      case "priorityAdd": c.priority.push(m.name); break;
+      case "priorityRemove": c.priority = c.priority.filter((n) => n !== m.name); break;
+      case "bookmarkRemove": c.bookmarks = c.bookmarks.filter((b) => b.id !== m.id); break;
+      case "bookmarkAdd": c.bookmarks.push({ id: "b" + Date.now(), title: m.title, path: m.path, collection: m.collection, ts: Date.now() }); if (m.collection && !c.collections.includes(m.collection)) c.collections.push(m.collection); break;
+      case "shortcutAdd": c.shortcuts.push({ label: m.label, path: m.path }); break;
+      case "shortcutRemove": c.shortcuts.splice(m.index, 1); break;
+      case "switchProfile": D.activeProfile = m.id; c.active_profile = m.id; break;
+      case "clear": D.activity = []; break;
+      case "openChat": { D.page = { path: "/direct/t/9" + (norm(m.name).length * 7919) + "/", chat: m.name, isThread: true }; const p = pinFor(m.name); if (p) D.page.path = p.path; break; }
+      case "go": D.page = { path: m.path, chat: "", isThread: /^\/direct\/t\//.test(m.path) }; { const p = D.pins.find((x) => x.path === m.path); if (p) D.page.chat = p.name; } break;
+      default: return;
+    }
+    push();
+  };
+  push();
+}, 200);
 </script>
 </body>
 </html>

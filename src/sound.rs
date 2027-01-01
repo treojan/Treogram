@@ -3,7 +3,9 @@
 //! once to %LOCALAPPDATA%\Treogram\sounds, then played with PlaySound.
 
 use std::path::PathBuf;
+#[cfg(windows)]
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_LOOP, SND_NODEFAULT};
+#[cfg(windows)]
 use windows::core::{HSTRING, PCWSTR};
 
 /// Bump when the synthesis changes so old files are regenerated.
@@ -48,9 +50,51 @@ fn file_for(id: &str) -> PathBuf {
     crate::config::data_dir().join("sounds").join(format!("{VERSION}-{id}.wav"))
 }
 
+/// Where an imported sound lives (WAV, converted by the Settings page at import time).
+pub fn custom_path(id: &str) -> PathBuf {
+    crate::config::data_dir().join("sounds").join("custom").join(format!("{id}.wav"))
+}
+
+/// Store an imported sound. Only accepts a real 16-bit PCM WAV of sane size, so nothing else
+/// can be smuggled onto disk through this path.
+pub fn save_custom(id: &str, wav: &[u8]) -> Result<(), String> {
+    if !crate::config::valid_id(id) || !id.starts_with("custom-") {
+        return Err("bad sound id".into());
+    }
+    if wav.len() < 44 || wav.len() > 6 * 1024 * 1024 {
+        return Err("The sound must be under 20 seconds.".into());
+    }
+    let le16 = |o: usize| u16::from_le_bytes([wav[o], wav[o + 1]]);
+    if &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" || &wav[12..16] != b"fmt " || le16(20) != 1 || le16(34) != 16 {
+        return Err("That file isn't a sound Treogram can play.".into());
+    }
+    let path = custom_path(id);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, wav).map_err(|e| e.to_string())
+}
+
+pub fn delete_custom(id: &str) {
+    if crate::config::valid_id(id) && id.starts_with("custom-") {
+        let _ = std::fs::remove_file(custom_path(id));
+    }
+}
+
 /// Play a sound by id. `looped` keeps it going until `stop()` (used for ringing).
+#[cfg(windows)]
 pub fn play(id: &str, looped: bool) {
-    if id == "none" || !(is_message_sound(id) || is_call_sound(id)) {
+    if id == "none" {
+        return;
+    }
+    if id.starts_with("custom-") && crate::config::valid_id(id) {
+        let path = custom_path(id);
+        if path.exists() {
+            play_file(&path, looped);
+        }
+        return;
+    }
+    if !(is_message_sound(id) || is_call_sound(id)) {
         return;
     }
     let path = file_for(id);
@@ -65,6 +109,11 @@ pub fn play(id: &str, looped: bool) {
             return;
         }
     }
+    play_file(&path, looped);
+}
+
+#[cfg(windows)]
+fn play_file(path: &std::path::Path, looped: bool) {
     let path = HSTRING::from(path.as_os_str());
     let mut flags = SND_FILENAME | SND_ASYNC | SND_NODEFAULT;
     if looped {
@@ -75,6 +124,7 @@ pub fn play(id: &str, looped: bool) {
     }
 }
 
+#[cfg(windows)]
 pub fn stop() {
     unsafe {
         let _ = PlaySoundW(PCWSTR::null(), None, SND_ASYNC);

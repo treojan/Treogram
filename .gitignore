@@ -1,5 +1,8 @@
 /target
 /dist
+/out
+release-key.pem
+.env
 /.claude
 *.zip
 *.log

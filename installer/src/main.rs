@@ -2,8 +2,7 @@
 //!
 //! * Carries the release build of Treogram inside itself (include_bytes!).
 //! * Installs per-user into %LOCALAPPDATA%\Programs\Treogram (no admin prompt).
-//! * Sets up the one thing Treogram needs from Windows, the WebView2 Runtime, if it's
-//!   missing. (The C runtime is linked into the .exe, see .cargo/config.toml.)
+//! * Offers Microsoft's download page if the WebView2 Runtime is missing.
 //! * Adds Start-menu / desktop shortcuts and an "Installed apps" entry whose
 //!   Uninstall button runs this same program with --uninstall.
 //!
@@ -31,10 +30,10 @@ use tao::{
     window::{Icon, WindowBuilder},
 };
 use winreg::RegKey;
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE};
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE};
 use wry::{WebContext, WebViewBuilder, http::Request};
 
-const APP_EXE: &[u8] = include_bytes!("../../target/dist/treogram.exe");
+const APP_EXE: &[u8] = include_bytes!(env!("TREOGRAM_APP_EXE"));
 const UI: &str = include_str!("../ui/setup.html");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Treogram";
@@ -45,6 +44,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 enum UserEvent {
     /// Run this JavaScript in the page.
     Js(String),
+    Finished(Result<(), String>),
     Ipc(String),
     Exit,
 }
@@ -97,9 +97,10 @@ fn choose_install_dir(picked: &Path) -> Result<PathBuf, String> {
         return Err("Treogram can't go in the Windows folder. Pick another one.".into());
     }
     let existed = dir.exists();
-    let probe = dir.join(".treogram-write-test");
-    let ok = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&probe, b"ok"));
-    let _ = std::fs::remove_file(&probe);
+    let ok = std::fs::create_dir_all(&dir).and_then(|_| {
+        let probe = write_temp(&dir, b"ok")?;
+        std::fs::remove_file(probe)
+    });
     if !existed {
         let _ = std::fs::remove_dir(&dir);
     }
@@ -146,7 +147,8 @@ fn pick_folder(owner: isize, start: &Path) -> Option<PathBuf> {
 /// Removes Treogram's own files from a folder it used to be installed in, and the
 /// folder too if that leaves it empty. Never touches anything else in there.
 fn remove_old_install(dir: &Path) {
-    remove_retrying(&dir.join("Treogram.exe"));
+    let _ = remove_retrying(&dir.join("Treogram.exe"));
+    remove_update_leftovers(dir);
     let _ = std::fs::remove_file(dir.join("Uninstall Treogram.exe"));
     let _ = std::fs::remove_dir(dir);
 }
@@ -218,11 +220,7 @@ impl Reporter {
         let _ = self.0.send_event(UserEvent::Js(js));
     }
     fn finish(&self, result: Result<(), String>) {
-        let js = match result {
-            Ok(()) => "window.setup.finish(true)".to_string(),
-            Err(e) => format!("window.setup.finish(false, {})", json!(e)),
-        };
-        let _ = self.0.send_event(UserEvent::Js(js));
+        let _ = self.0.send_event(UserEvent::Finished(result));
     }
     /// Lets each row's animation land, so the steps read as steps rather than a flash.
     fn beat(&self) {
@@ -230,25 +228,42 @@ impl Reporter {
     }
 }
 
-fn stop_running_app() {
-    let _ = Command::new("taskkill")
-        .args(["/F", "/IM", "Treogram.exe", "/T"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    std::thread::sleep(Duration::from_millis(400));
+fn check_app_closed(path: &Path) -> Result<(), String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    match std::fs::OpenOptions::new().write(true).share_mode(0).open(path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "Couldn't update {}. Quit Treogram from the system tray, check folder permissions and retry. ({e})",
+            path.display()
+        )),
+    }
 }
 
-/// Files copied from a download keep the "came from the internet" mark; drop it so
-/// Windows doesn't warn every time the installed app starts.
-fn unblock(path: &Path) {
+fn zone_stream(path: &Path) -> PathBuf {
     let mut ads = path.as_os_str().to_owned();
     ads.push(":Zone.Identifier");
-    let _ = std::fs::remove_file(PathBuf::from(ads));
+    PathBuf::from(ads)
 }
 
-fn write_file_retrying(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension("new");
-    std::fs::write(&tmp, bytes)?;
+// Preserve the installer's Windows download marking on both extracted executables.
+fn download_zone(setup: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(zone_stream(setup)) {
+        Ok(zone) => Ok(Some(zone)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn write_file_retrying(path: &Path, bytes: &[u8], zone: Option<&[u8]>) -> std::io::Result<()> {
+    let dir = path.parent().ok_or_else(|| std::io::Error::other("missing install directory"))?;
+    let tmp = write_temp(dir, bytes)?;
+    if let Some(mark) = zone
+        && let Err(e) = std::fs::write(zone_stream(&tmp), mark)
+    {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     let mut last = Ok(());
     for _ in 0..10 {
         last = std::fs::rename(&tmp, path);
@@ -259,6 +274,20 @@ fn write_file_retrying(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     let _ = std::fs::remove_file(&tmp);
     last
+}
+
+fn write_temp(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let path = dir.join(format!(".treogram-{}-{stamp}.tmp", std::process::id()));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
+    let result = file.write_all(bytes);
+    drop(file);
+    if let Err(err) = result {
+        let _ = std::fs::remove_file(path);
+        return Err(err);
+    }
+    Ok(path)
 }
 
 fn create_shortcut(link: &Path, target: &Path, description: &str) -> windows::core::Result<()> {
@@ -294,7 +323,7 @@ fn install(r: &Reporter, desktop: bool) -> Result<(), String> {
     r.beat();
     match webview2::version() {
         Some(v) => r.step("webview", "ok", &format!("Version {v} is ready"), 30),
-        None => return Err("Microsoft Edge WebView2 isn't installed. Restart setup to install it.".into()),
+        None => return Err("Install Microsoft Edge WebView2 from Microsoft, then restart setup.".into()),
     }
 
     r.step("vcrt", "run", "", 34);
@@ -302,25 +331,24 @@ fn install(r: &Reporter, desktop: bool) -> Result<(), String> {
     r.step("vcrt", "ok", "Built into Treogram, nothing to install", 42);
 
     r.step("copy", "run", "Making room…", 46);
-    stop_running_app();
     let dir = install_dir();
     // Moving to a new folder: the old copy goes once the new one is in place.
     let old_dir = registered_install_dir().filter(|old| !same_path(old, &dir));
+    check_app_closed(&app_path())?;
+    if let Some(old) = &old_dir {
+        check_app_closed(&old.join("Treogram.exe"))?;
+    }
+    let me = std::env::current_exe().map_err(|e| format!("Couldn't locate this installer: {e}"))?;
+    let zone = download_zone(&me).map_err(|e| format!("Couldn't read the Windows download marking: {e}"))?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
     r.step("copy", "run", &format!("{:.1} MB → {}", APP_EXE.len() as f64 / 1_048_576.0, dir.display()), 56);
-    write_file_retrying(&app_path(), APP_EXE)
+    write_file_retrying(&app_path(), APP_EXE, zone.as_deref())
         .map_err(|e| format!("Couldn't write Treogram.exe ({e}). Is Treogram still open?"))?;
-    unblock(&app_path());
     // Keep a copy of this program as the uninstaller (unless it already is one).
-    if let Ok(me) = std::env::current_exe() {
-        let un = uninstaller_path();
-        if !same_file(&me, &un) {
-            let _ = std::fs::copy(&me, &un);
-        }
-        unblock(&un);
-    }
-    if let Some(old) = old_dir {
-        remove_old_install(&old);
+    let un = uninstaller_path();
+    if !same_file(&me, &un) {
+        let setup = std::fs::read(&me).map_err(|e| format!("Couldn't read this installer: {e}"))?;
+        write_file_retrying(&un, &setup, zone.as_deref()).map_err(|e| format!("Couldn't save the uninstaller: {e}"))?;
     }
     r.beat();
     r.step("copy", "ok", &dir.display().to_string(), 70);
@@ -345,7 +373,17 @@ fn install(r: &Reporter, desktop: bool) -> Result<(), String> {
     r.step("shortcuts", "ok", &made.join(" + "), 86);
 
     r.step("register", "run", "", 90);
+    if old_dir.is_some()
+        && let Ok(run) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_QUERY_VALUE | KEY_SET_VALUE)
+        && run.get_value::<String, _>("Treogram").is_ok()
+    {
+        run.set_value("Treogram", &format!("\"{}\" --minimized", app_path().display()))
+            .map_err(|e| format!("Couldn't update the startup shortcut: {e}"))?;
+    }
     register_uninstaller().map_err(|e| format!("Couldn't register with Windows: {e}"))?;
+    if let Some(old) = old_dir {
+        remove_old_install(&old);
+    }
     r.beat();
     r.step("register", "ok", "Listed in Settings → Apps → Installed apps", 100);
     Ok(())
@@ -359,13 +397,13 @@ fn register_uninstaller() -> std::io::Result<()> {
     key.set_value("DisplayVersion", &VERSION)?;
     key.set_value("Publisher", &"Treogram")?;
     key.set_value("DisplayIcon", &format!("{},0", app.display()))?;
-    key.set_value("InstallLocation", &install_dir().display().to_string())?;
     key.set_value("UninstallString", &format!("\"{}\" --uninstall", un.display()))?;
     key.set_value("QuietUninstallString", &format!("\"{}\" --uninstall --quiet", un.display()))?;
     key.set_value("NoModify", &1u32)?;
     key.set_value("NoRepair", &1u32)?;
     let kb = (APP_EXE.len() + std::fs::metadata(&un).map(|m| m.len() as usize).unwrap_or(0)) / 1024;
     key.set_value("EstimatedSize", &(kb as u32))?;
+    key.set_value("InstallLocation", &install_dir().display().to_string())?;
     Ok(())
 }
 
@@ -394,9 +432,10 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 fn uninstall(r: &Reporter, wipe: bool) -> Result<(), String> {
     r.step("close", "run", "", 10);
-    stop_running_app();
+    check_app_closed(&app_path())?;
     r.step("close", "ok", "", 25);
 
+    remove_retrying(&app_path()).map_err(|e| format!("Couldn't remove Treogram.exe: {e}"))?;
     r.step("shortcuts", "run", "", 30);
     for l in [start_menu_link(), desktop_link()].into_iter().flatten() {
         let _ = std::fs::remove_file(l);
@@ -405,7 +444,7 @@ fn uninstall(r: &Reporter, wipe: bool) -> Result<(), String> {
     r.step("shortcuts", "ok", "", 45);
 
     r.step("files", "run", "", 50);
-    remove_retrying(&app_path());
+    remove_update_leftovers(&install_dir());
     if wipe {
         // WebView2 helper processes can hold files for a moment after the app exits.
         for _ in 0..10 {
@@ -431,31 +470,78 @@ fn uninstall(r: &Reporter, wipe: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn remove_retrying(p: &Path) {
-    for _ in 0..10 {
-        if std::fs::remove_file(p).is_ok() || !p.exists() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(300));
+/// The in-app updater keeps the previous version beside the app for rollback
+/// (Treogram.exe.old) and sets aside a version that failed to start (Treogram.exe.bad).
+fn remove_update_leftovers(dir: &Path) {
+    for name in ["Treogram.exe.old", "Treogram.exe.bad", "Treogram.exe.new"] {
+        let _ = std::fs::remove_file(dir.join(name));
     }
 }
 
-/// A running program can't delete itself: ask cmd to remove the uninstaller once we've
-/// exited, then the folder, but only if nothing else is in it (the user may have
-/// installed into a folder that holds other things).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_probe_and_exe_replacement_preserve_other_files() {
+        let parent = std::env::temp_dir().join(format!("treogram-setup-test-{}", std::process::id()));
+        let dir = parent.join("Treogram");
+        std::fs::create_dir_all(&dir).unwrap();
+        let old_probe = dir.join(".treogram-write-test");
+        let other_tmp = dir.join("Treogram.new");
+        let app = dir.join("Treogram.exe");
+        std::fs::write(&old_probe, b"other file").unwrap();
+        std::fs::write(&other_tmp, b"other file").unwrap();
+        std::fs::write(&app, b"old app").unwrap();
+
+        assert_eq!(choose_install_dir(&parent).unwrap(), dir);
+        assert_eq!(choose_install_dir(&dir).unwrap(), dir);
+        assert!(check_app_closed(&app).is_ok());
+        let open = std::fs::File::open(&app).unwrap();
+        assert!(check_app_closed(&app).is_err());
+        drop(open);
+        assert_eq!(download_zone(&app).unwrap(), None);
+        let zone = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        write_file_retrying(&app, b"new app", Some(zone)).unwrap();
+        assert_eq!(download_zone(&app).unwrap().as_deref(), Some(zone.as_slice()));
+        assert_eq!(std::fs::read(&app).unwrap(), b"new app");
+        assert_eq!(std::fs::read(&old_probe).unwrap(), b"other file");
+        assert_eq!(std::fs::read(&other_tmp).unwrap(), b"other file");
+
+        for file in [&app, &old_probe, &other_tmp] {
+            std::fs::remove_file(file).unwrap();
+        }
+        std::fs::remove_dir(&dir).unwrap();
+        std::fs::remove_dir(&parent).unwrap();
+    }
+}
+
+fn remove_retrying(p: &Path) -> std::io::Result<()> {
+    for _ in 0..10 {
+        match std::fs::remove_file(p) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) => std::thread::sleep(Duration::from_millis(300)),
+        }
+    }
+    std::fs::remove_file(p)
+}
+
+/// Only the running uninstaller needs deferred cleanup. Keep user-selected paths
+/// out of the command text. Remove the directory only if it is empty.
 fn schedule_folder_removal() {
     let dir = install_dir();
-    if !dir.exists() {
+    let un = uninstaller_path();
+    if !std::env::current_exe().is_ok_and(|me| same_file(&me, &un)) {
+        let _ = std::fs::remove_file(&un);
+        let _ = std::fs::remove_dir(&dir);
         return;
     }
-    let _ = std::env::set_current_dir(std::env::temp_dir());
-    let _ = Command::new("cmd.exe")
-        .raw_arg(format!(
-            "/C ping 127.0.0.1 -n 3 >NUL & del /F /Q \"{}\" & rmdir \"{}\"",
-            uninstaller_path().display(),
-            dir.display()
-        ))
-        .current_dir(std::env::temp_dir())
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("System32");
+    let _ = Command::new(system.join("cmd.exe"))
+        .current_dir(&system)
+        .env("TREOGRAM_UNINSTALL_DIR", &dir)
+        .raw_arg(r#"/D /V:OFF /C .\ping.exe 127.0.0.1 -n 3 >NUL & del /Q "%TREOGRAM_UNINSTALL_DIR%\Uninstall Treogram.exe" & rmdir "%TREOGRAM_UNINSTALL_DIR%""#)
         .creation_flags(CREATE_NO_WINDOW)
         .spawn();
 }
@@ -485,7 +571,12 @@ fn main() {
             return;
         }
         let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-        let _ = uninstall(&Reporter(event_loop.create_proxy()), false);
+        if let Err(e) = uninstall(&Reporter(event_loop.create_proxy()), false) {
+            if !quiet {
+                webview2::message("Uninstall Treogram", &e, MB_ICONINFORMATION);
+            }
+            std::process::exit(1);
+        }
         schedule_folder_removal();
         if !quiet {
             webview2::message("Uninstall Treogram", "Treogram was removed.", MB_ICONINFORMATION);
@@ -531,7 +622,7 @@ fn main() {
         "icon": format!("data:image/png;base64,{}", base64(&icon::png_bytes(256).unwrap_or_default())),
         "desktopExists": desktop_link().is_some_and(|p| p.exists()),
     });
-    let html = UI.replace("/*__INIT__*/null", &init.to_string());
+    let html = UI.replace("/*__INIT__*/null", &init.to_string().replace('<', "\\u003c"));
 
     let mut ctx = WebContext::new(Some(log_dir.join("WebView")));
     let ipc = proxy.clone();
@@ -549,30 +640,30 @@ fn main() {
         .expect("could not create the setup page");
 
     let mut busy = false;
-    let mut finished_uninstall = false;
+    let mut finished = false;
 
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } if !busy => {
-                if finished_uninstall {
+                if finished && uninstall_mode {
                     schedule_folder_removal();
                 }
                 *flow = ControlFlow::Exit;
             }
             Event::UserEvent(UserEvent::Exit) => {
-                if finished_uninstall {
+                if finished && uninstall_mode {
                     schedule_folder_removal();
                 }
                 *flow = ControlFlow::Exit;
             }
+            Event::UserEvent(UserEvent::Finished(result)) => {
+                busy = false;
+                finished = result.is_ok();
+                let js = format!("window.setup.finish({finished}, {})", json!(result.err()));
+                let _ = webview.evaluate_script(&js);
+            }
             Event::UserEvent(UserEvent::Js(js)) => {
-                if js.starts_with("window.setup.finish") {
-                    busy = false;
-                    if uninstall_mode && js.contains("(true") {
-                        finished_uninstall = true;
-                    }
-                }
                 let _ = webview.evaluate_script(&js);
             }
             Event::UserEvent(UserEvent::Ipc(body)) => {
@@ -586,7 +677,7 @@ fn main() {
                     "close" if !busy => {
                         let _ = proxy.send_event(UserEvent::Exit);
                     }
-                    "install" if !busy => {
+                    "install" if !busy && !finished && !uninstall_mode => {
                         busy = true;
                         let desktop = msg["desktop"].as_bool().unwrap_or(true);
                         let r = Reporter(proxy.clone());
@@ -595,7 +686,7 @@ fn main() {
                             r.finish(result);
                         });
                     }
-                    "uninstall" if !busy => {
+                    "uninstall" if !busy && !finished && uninstall_mode => {
                         busy = true;
                         let wipe = msg["wipe"].as_bool().unwrap_or(false);
                         let r = Reporter(proxy.clone());
@@ -604,11 +695,11 @@ fn main() {
                             r.finish(result);
                         });
                     }
-                    "launch" => {
+                    "launch" if finished && !uninstall_mode => {
                         launch_app();
                         let _ = proxy.send_event(UserEvent::Exit);
                     }
-                    "browse" if !busy => {
+                    "browse" if !busy && !finished && !uninstall_mode => {
                         let current = install_dir();
                         if let Some(picked) = pick_folder(window.hwnd(), &current) {
                             let js = match choose_install_dir(&picked) {
@@ -621,11 +712,11 @@ fn main() {
                             let _ = webview.evaluate_script(&js);
                         }
                     }
-                    "resetDir" if !busy => {
+                    "resetDir" if !busy && !finished && !uninstall_mode => {
                         set_install_dir(default_install_dir());
                         let _ = webview.evaluate_script(&dir_js(&default_install_dir(), None));
                     }
-                    "folder" => {
+                    "folder" if finished && !uninstall_mode => {
                         let _ = open::that_detached(install_dir());
                     }
                     _ => {}

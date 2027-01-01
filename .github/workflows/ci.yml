@@ -1,0 +1,51 @@
+# Builds and tests the app on every push to main and every pull request into it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build -p treogram --locked
+
+      - name: Test
+        # Network tests are #[ignore]d; run them locally with `cargo test -p treogram -- --ignored`.
+        run: cargo test -p treogram --locked
+
+  linux:
+    runs-on: ubuntu-latest
+    container: rust:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install WebKitGTK development files
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
+      - name: Test
+        run: cargo test -p treogram --locked
+      - name: Build and check package size
+        run: bash tools/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: treogram-linux-x86_64
+          path: dist/treogram-linux-x86_64.tar.gz
+          if-no-files-found: error

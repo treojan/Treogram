@@ -33,7 +33,8 @@ shape/text, never by colour alone.
 keys used in messages below. Read it for the full list. Highlights: `theme`, `custom_themes[]`
 (`{id:"custom-…", name, mode:"dark"|"light", colors:{bg,surface,hi,btn,press,sep,text,sub,dim,
 accent,accent2,bubble}}`), `density`, `font`, `font_everywhere`, `ui_scale` (80–150), `radius`
-(0–14), `sidebar_side`, `sidebar_mode` ("expanded"|"compact"), `sidebar_width`, `collapsed[]`,
+(0–14), `sidebar_side`, `sidebar_mode` ("expanded"|"compact"), `sidebar_width` (280–560),
+`sidebar_tools`, `sidebar_notes`, `sidebar_filter`, `alert_history`, `collapsed[]`,
 `shortcuts[]` (`{label,path}`), `titlebar` ("theme"|"system"|"custom"), `titlebar_color`,
 `chat_bg` (`{kind:"none"|"color"|"pattern"|"image", value, dim}`), `app_icon`, `reduced_motion`,
 `colorblind`, `high_contrast`, `underline_links`, `drafts`, `custom_menu`, `menu_items[]`,
@@ -69,7 +70,13 @@ look = {
 }
 ```
 
-## Main Instagram page (`ui/instagram.js` + new `ui/enhance.js`)
+## Main Instagram page
+
+Load `ui/instagram.js` in both tabs. The main page also loads `ui/enhance.js`, `ui/media.js`
+and `ui/feed.js` in that order. The visible page exposes `__treoSavePost(element)` for a
+browser-managed export and `__treoFeed.open()` for preferences. `__treoFeed.review({more,less,hide})`
+shows a selection dialog. Only the user's Apply action adds proposed topics. The browser profile's
+`treogram-feed-v1` local storage entry holds rules, switches and up to 100 votes.
 
 Injected as an initialization script, in this order: `window.__TREO_ROLE = "main"|"watcher";
 window.__TREO_HIDE_NAV = bool; window.__TREO_LOOK = {look}; TREO_THEMES (ui/themes.js);
@@ -86,6 +93,7 @@ notify, call, typing, callEnded, inbox, diag, avatar, page. New types:
 | `openExternal` | `url` (http/https only) | open in the user's browser |
 | `palette` | `pick: {kind, value}` | the user chose a palette item (kinds below) |
 | `paletteQuery` | `q` | (optional) palette text changed; hub may answer with more items |
+| `enhancementsReady` | — | main document can receive the latest appearance and feature settings |
 | `toast` | — | (not used) |
 
 Hub → page (functions enhance.js must define on `window`):
@@ -102,6 +110,12 @@ Hub → page (functions enhance.js must define on `window`):
   `{type:"palette", pick:{kind, value}}`.
 - `__treoToast(text)` — small transient message at the bottom centre (2.5s).
 - `__treoMedia(cmd)` — `"toggle"` play/pause the most visible video, `"pause"` pause all.
+- `__treoRun(id)` — run a page-side action (`pip`, `emoji`, `media`, `bookmark`, `notes`) picked outside the page (sidebar, palette, tray). `bookmark` answers with a `bookmark` message.
+- `__treoClearDrafts()` — clear drafts in this Instagram profile and cancel in-flight draft writes.
+- `__treoNotes({music?})` — open the inbox and activate Instagram's own Notes entry when it can be identified from its label; with `music: true`, then press Instagram's "Add song" button under the note's text box and focus its "Search music" field (`noteMusic` action). Instagram's note editor is a full-page "New note" panel whose text box is labelled "What's new...", and the Notes row is a `ul` of `li` items (song notes carry a sound-wave icon; their lines are song, artist, [text], name).
+- `__treoNoteEdit({op, q?, i?, text?})` (instagram.js, both tabs; the hub sends it to the hidden tab, or the visible one without a hidden tab) — drive Instagram's note editor for the sidebar's note pop-up. Ops: `open`, `search` (Search music; `q` "" = For you), `pick` (index into the last results: click selects/previews, a second press adds), `closePicker`, `removeSong`, `share` (`text` ≤ 60), `close`. Replies `{type:"noteEdit", open, text, song:{title,artist}|null, audience, songs?:[{title,artist,dur,cover}], q?, ready?, picked?, shared?, closed?, error?}`, forwarded to `treo.noteEdit(state)` in the sidebar. Sidebar → hub: `noteEdit{op,q,i,text}`, `closeNote` (stop a friend's song: `__treoCloseNote()` in the visible tab). Notes items also carry `playing`.
+- Instagram's endless lists in pop-ups (the song picker) get `overflow-anchor:none`: with scroll anchoring the loading row kept the list pinned to the bottom, loading forever.
+- `__treoOpenNote(name)` — open a friend's note in Instagram's note viewer (sidebar `openNote{name}`, used for notes with a song) so Instagram plays it. Notes items carry `music: bool`. Autoplay is allowed without a gesture (`--autoplay-policy=no-user-gesture-required`); the watcher mutes any media it plays. The command palette also offers emoji insertion and text copying for the native Note editor, and copies the conversation URL for opening mobile-only DMs on a phone.
 
 Handled entirely inside the page (they need a user gesture or page access): `palette` (open with
 the last items the hub sent; the hub also refreshes them), `pip`, `emoji`, `media`, `bookmark`
@@ -155,7 +169,14 @@ Hub → sidebar: `window.treo.render(state)` (existing) and `window.treo.avatar(
 `state` = `{ cfg, look, pins[{id,name,path,priority,unread}], activity[], page{path,chat,isThread},
 theme ("dark"|"light" = Instagram's own mode), chats[{name,preview,time,unread}], sounds{message,
 call}, profile, loggedIn, unread, update{state,version,progress}, profiles[{id,name}],
-activeProfile, version }`.
+activeProfile, version, overlay }`. Each activity entry has `kind,name,body,ts,priority,status,generic`.
+`status` holds the reason for a silent alert. `window.treo.alerts()` opens history.
+`window.treo.previewNote(text)` opens a draft for review.
+
+The sidebar sends `resizeSidebar{width,done}` during capture. The host relayouts live and
+persists the width only at completion. `endOverlay` restores compact mode after temporary
+expansion. `noteEdit` commands include a numeric `request` echoed with each response, plus
+the expected `audience` and `song` when sharing.
 
 Sidebar → hub (`{t, ...}`), existing: ready, go{path}, openChat{name,preview}, back, forward,
 reload, clear, pin{name,path}, unpin{id}, pinPriority{id,on}, priorityAdd{name},
@@ -171,15 +192,23 @@ Its own tao window (980×680, min 760×520, native title bar coloured by the hub
 demand and destroyed when closed. HTML is injected like the sidebar: `/*__THEMES__*/` is replaced
 with ui/themes.js.
 
+`window.settings.go("agents")` opens the tools page. Only the Settings IPC handler accepts
+`integration{op, ...}`. Operations are `models`, `curate`, `caption`, `note` and `meta`.
+The first lists local models. The three generation operations take `model` and `input`.
+`meta` takes a one-use Instagram user token. The worker returns `window.settings.result({op,data})`
+or `{op,error}`. Closing the window invalidates pending results. Settings can then request
+`reviewFeed{topics}`, `noteDraft{text}` or `viewPost{path}` by explicit user action.
+Neither the browser scripts nor the palette can initiate these network requests.
+
 Settings → hub (`window.ipc.postMessage(JSON.stringify({t, ...}))`):
 `ready`; `set{key, value}` (any top-level config key; nested objects are sent whole, e.g.
-`set{key:"quiet", value:{...}}`); `action{id, ...args}` where id ∈
-`checkUpdate, installUpdate, rollback, skipVersion, openRepo, openReleases, previewSound{sound},
+`set{key:"quiet", value:{...}}`); `action{action, ...args}` where action ∈
+`checkUpdate, installUpdate, rollback, skipVersion, unskip, openRepo, openReleases, previewSound{sound},
 importSound{name, wav}` (wav = base64 of a 16-bit PCM mono 44.1 kHz WAV, ≤ 20 s), `deleteSound{id},
 importIcon{png}` (base64 256×256 PNG), `resetIcon, importChatBg{jpeg}` (base64, ≤ 1920px),
 `saveTheme{theme}` (a CustomTheme; hub assigns `custom-…` id if missing), `deleteTheme{id},
 exportTheme{id}` (hub shows a Save dialog), `importTheme{json}` (file text), `exportBackup,
-importBackup{json}`, `resetSetting{key}`, `resetAll, openFolder{which: "data"|"config"|"logs"},
+chooseBackup` (hub opens and reads a local backup with the native dialog), `resetSetting{key}`, `resetAll, openFolder{which: "data"|"config"|"logs"},
 clearLog, clearDrafts, clearWebData` (signs out), `addProfile{name}, switchProfile{id},
 renameProfile{id,name}, removeProfile{id}, refreshStats, test{kind:"message"|"call"}, restart`.
 
@@ -190,7 +219,7 @@ actions:[[id,label,defaultKey]], menuItems:[[id,label]], update:{state, version,
 progress, error, lastCheck, canRollback, previous}, stats:{total, app, webview, processes:[{name,
 pid, mb, cpu}], uptime, gpu}, privacy:[{name, path, bytes, note}], profiles:[{id,name}],
 activeProfile, platform:{windows, webview2, arch}, repo:"https://github.com/treojan/Treogram",
-iconCustom: bool, chatBgImage: bool }`.
+iconCustom: bool, iconPreview: string, chatBgImage: bool, chatBgPreview: string }`.
 update.state ∈ `idle | checking | upToDate | available | downloading | ready | error | offline |
 rateLimited | disabled`.
 

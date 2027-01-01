@@ -1,0 +1,2454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Treogram Settings</title>
+<style>
+/* Neutral defaults (the same bases as config.rs DARK_BASE / LIGHT_BASE). The look from the
+   hub overrides them on :root, so every colour below comes from a variable. */
+:root{
+  --bg:#0c0c0e; --elev:#141417; --hi:#1d1d21; --btn:#26262b; --press:#33333a; --sep:#232328;
+  --text:#f2f2f3; --sub:#a3a3ab; --dim:#6e6e78; --accent:#5b8cff; --accent2:#7ea4ff; --bubble:#26262b;
+  --on-accent:#fff; --ring:#5b8cff;
+  --danger:#f0524f; --ok:#2fbf71; --warn:#e8a33d;
+  --radius:6px; --pad:10px; --row:42px;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,monospace;
+  --ease:cubic-bezier(.2,.7,.2,1); --t:150ms;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{color:var(--text);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased;user-select:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+svg{display:block;flex:none}
+a{color:var(--accent)}
+.num,.mono-num{font-variant-numeric:tabular-nums}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius)}
+::selection{background:var(--accent);color:var(--on-accent)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--btn);border:3px solid var(--bg);border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:var(--press)}
+::-webkit-scrollbar-corner{background:transparent}
+html.reduced-motion *,html.reduced-motion *::before,html.reduced-motion *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+html.underline-links .link,html.underline-links a{text-decoration:underline}
+
+/* ───────── shell ───────── */
+.app{height:100%;display:grid;grid-template-columns:252px minmax(0,1fr)}
+.nav{display:flex;flex-direction:column;min-height:0;background:var(--elev);border-right:1px solid var(--sep)}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px}
+.mark{width:26px;height:26px;border-radius:calc(var(--radius) + 1px);background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
+.brand b{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.brand small{display:block;color:var(--dim);font-size:11.5px;line-height:1.2}
+.search{position:relative;margin:0 12px 10px}
+.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+.search input{width:100%;height:32px;padding:0 30px 0 32px;border:1px solid var(--sep);border-radius:var(--radius);background:var(--bg);outline:none;transition:border-color var(--t) var(--ease)}
+.search input::placeholder{color:var(--dim)}
+.search input:focus{border-color:var(--accent)}
+.search input::-webkit-search-cancel-button{display:none}
+.search .clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:var(--radius);display:grid;place-items:center;color:var(--sub)}
+.search .clear:hover{background:var(--hi);color:var(--text)}
+.navlist{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 12px;scrollbar-width:thin}
+.navlist::-webkit-scrollbar-thumb{border-color:var(--elev)}
+.ni{position:relative;width:100%;display:flex;align-items:center;gap:11px;height:34px;padding:0 10px;border-radius:var(--radius);color:var(--sub);text-align:left;font-size:13.5px;transition:background var(--t) var(--ease),color var(--t) var(--ease)}
+.ni:hover{background:var(--hi);color:var(--text)}
+.ni[aria-current="page"]{background:var(--hi);color:var(--text);font-weight:600}
+.ni[aria-current="page"]::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--accent)}
+.ni .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ni .dotn{width:7px;height:7px;border-radius:2px;background:var(--accent)}
+.navsep{height:1px;background:var(--sep);margin:8px 10px}
+.navfoot{padding:10px 18px 14px;border-top:1px solid var(--sep);color:var(--dim);font-size:11.5px;display:flex;justify-content:space-between;gap:8px}
+
+.main{position:relative;min-width:0;min-height:0;overflow-y:auto;scrollbar-gutter:stable;container-type:inline-size;container-name:main}
+.topsearch{display:none}
+.page{max-width:780px;margin:0 auto;padding:34px 40px 64px}
+.page.wide{max-width:1040px}
+.page.enter{animation:pageIn var(--t) var(--ease)}
+@keyframes pageIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ph{margin-bottom:22px}
+.ph h1{font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.015em;display:flex;align-items:center;gap:10px}
+.ph p{color:var(--sub);margin-top:4px;max-width:600px}
+
+/* ───────── sections & rows ───────── */
+.sec{margin-top:26px}
+.sec:first-of-type{margin-top:0}
+.sl{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:22px;margin:0 2px 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+.sl .sla{letter-spacing:0;text-transform:none;font-weight:500;font-size:12.5px;display:flex;gap:6px}
+.group{border:1px solid var(--sep);border-radius:var(--radius);background:var(--bg)}
+.group>.row+.row,.group>.row+.sub,.group>.sub+.row,.group>.blk+.row,.group>.row+.blk,.group>.blk+.blk{border-top:1px solid var(--sep)}
+.row{display:flex;align-items:center;gap:16px;min-height:calc(var(--row) + 14px);padding:var(--pad) 14px}
+.rl{flex:1;min-width:0}
+.rt{font-weight:500;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rd{color:var(--sub);font-size:12.5px;line-height:1.45;margin-top:2px}
+.rd b{color:var(--text);font-weight:600}
+.rc{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;max-width:62%;flex-wrap:wrap}
+.row.stack{flex-direction:column;align-items:stretch;gap:10px}
+.row.stack .rc{justify-content:flex-start;max-width:none}
+.blk{padding:calc(var(--pad) + 2px) 14px}
+.sub{padding:8px 14px 8px 30px;background:var(--elev)}
+.note{color:var(--sub);font-size:12.5px;line-height:1.5;margin:8px 2px 0}
+.note.inline{margin:0}
+.badge{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:calc(var(--radius) - 2px);background:var(--hi);color:var(--sub);font-size:11px;font-weight:600;letter-spacing:.02em}
+.badge.accent{background:var(--accent);color:var(--on-accent)}
+.badge.ok{color:var(--ok);background:transparent;box-shadow:inset 0 0 0 1px var(--ok)}
+.badge.warn{color:var(--warn);background:transparent;box-shadow:inset 0 0 0 1px var(--warn)}
+.badge.danger{color:var(--danger);background:transparent;box-shadow:inset 0 0 0 1px var(--danger)}
+.banner{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--sep);border-left:2px solid var(--accent);border-radius:var(--radius);background:var(--elev);font-size:13px;color:var(--text)}
+.banner.warn{border-left-color:var(--warn)}
+.banner.danger{border-left-color:var(--danger)}
+.banner.ok{border-left-color:var(--ok)}
+.banner svg{margin-top:1px;color:var(--sub)}
+.banner.warn svg{color:var(--warn)}.banner.danger svg{color:var(--danger)}.banner.ok svg{color:var(--ok)}
+.banner .grow{flex:1;min-width:0}
+.empty{padding:18px 14px;color:var(--sub);font-size:13px;text-align:center}
+.reset{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 7px;border-radius:var(--radius);color:var(--dim);font-size:12px;transition:color var(--t),background var(--t)}
+.reset:hover{color:var(--text);background:var(--hi)}
+
+/* ───────── controls ───────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 13px;border-radius:var(--radius);background:var(--btn);font-size:13px;font-weight:550;white-space:nowrap;transition:background var(--t) var(--ease),color var(--t),box-shadow var(--t)}
+.btn:hover{background:var(--press)}
+.btn:active{transform:translateY(.5px)}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent2)}
+.btn.ghost{background:transparent}
+.btn.ghost:hover{background:var(--hi)}
+.btn.danger{background:transparent;color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+.btn.danger:hover{background:var(--danger);color:#fff}
+.btn.danger.solid{background:var(--danger);color:#fff}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px}
+.btn.icon{width:32px;padding:0}
+.btn.icon.sm{width:28px}
+.btn[disabled]{opacity:.45;cursor:default;pointer-events:none}
+.link{color:var(--accent);font-weight:550;border-radius:3px}
+.link:hover{color:var(--accent2)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+.sw{position:relative;width:38px;height:22px;flex:none;border-radius:min(11px,calc(var(--radius) + 3px));background:var(--press);transition:background var(--t) var(--ease)}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:min(8px,calc(var(--radius) + 1px));background:var(--sub);transition:transform var(--t) var(--ease),background var(--t)}
+.sw[aria-checked="true"]{background:var(--accent)}
+.sw[aria-checked="true"]::after{transform:translateX(16px);background:var(--on-accent)}
+.sw:hover::after{background:var(--text)}
+.sw[aria-checked="true"]:hover::after{background:var(--on-accent)}
+
+.seg{display:inline-flex;border:1px solid var(--sep);border-radius:var(--radius);overflow:hidden;background:var(--bg);flex-wrap:nowrap}
+.seg button{height:30px;padding:0 12px;font-size:13px;color:var(--sub);white-space:nowrap;transition:background var(--t),color var(--t)}
+.seg button+button{border-left:1px solid var(--sep)}
+.seg button:hover{background:var(--hi);color:var(--text)}
+.seg button[aria-checked="true"]{background:var(--hi);color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.seg button:focus-visible{outline-offset:-2px;border-radius:0}
+
+.selw{position:relative;display:inline-flex}
+.selw::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;margin-top:-5px;border-right:1.75px solid var(--sub);border-bottom:1.75px solid var(--sub);transform:rotate(45deg);pointer-events:none}
+.sel{appearance:none;-webkit-appearance:none;height:32px;min-width:150px;max-width:260px;padding:0 30px 0 11px;border:1px solid var(--sep);border-radius:var(--radius);background:var(--bg);color:var(--text);font-size:13px;cursor:pointer;outline:none;transition:border-color var(--t)}
+.sel:hover{border-color:var(--dim)}
+.sel:focus-visible{border-color:var(--accent);outline:none}
+.sel option,.sel optgroup{background:var(--elev);color:var(--text)}
+
+.inp{height:32px;min-width:0;padding:0 10px;border:1px solid var(--sep);border-radius:var(--radius);background:var(--bg);outline:none;font-size:13px;transition:border-color var(--t);user-select:text}
+.inp::placeholder{color:var(--dim)}
+.inp:hover{border-color:var(--dim)}
+.inp:focus{border-color:var(--accent)}
+.inp.bad{border-color:var(--danger)}
+.inp.mono{font-family:var(--mono);font-size:12.5px}
+input[type="time"].inp{width:126px;font-variant-numeric:tabular-nums}
+input[type="time"]::-webkit-calendar-picker-indicator{filter:none;opacity:.6;cursor:pointer}
+.field{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.field .inp{flex:1}
+
+.range{display:flex;align-items:center;gap:10px;min-width:220px}
+.range input{-webkit-appearance:none;appearance:none;flex:1;height:22px;background:transparent;cursor:pointer}
+.range input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--p,50%),var(--press) var(--p,50%))}
+.range input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:min(7px,calc(var(--radius) - 1px));background:var(--text);box-shadow:0 0 0 3px var(--bg);transition:transform var(--t)}
+.range input:hover::-webkit-slider-thumb{transform:scale(1.12)}
+.range input:focus-visible{outline:none}
+.range input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+.range output{min-width:48px;text-align:right;font-variant-numeric:tabular-nums;color:var(--text);font-size:13px}
+
+.color{display:inline-flex;align-items:center;gap:8px}
+input[type="color"]{-webkit-appearance:none;appearance:none;width:32px;height:32px;padding:0;border:1px solid var(--sep);border-radius:var(--radius);background:transparent;cursor:pointer;overflow:hidden}
+input[type="color"]::-webkit-color-swatch-wrapper{padding:3px}
+input[type="color"]::-webkit-color-swatch{border:0;border-radius:calc(var(--radius) - 2px)}
+.hex{width:92px;font-family:var(--mono);font-size:12.5px;text-transform:lowercase}
+
+.check{width:18px;height:18px;flex:none;border:1.5px solid var(--dim);border-radius:min(5px,var(--radius));display:grid;place-items:center;color:transparent;transition:background var(--t),border-color var(--t)}
+.check[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 10px;border:1px solid var(--sep);border-radius:var(--radius);background:var(--elev);font-size:13px;max-width:100%}
+.tag span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag .hrt{color:var(--danger)}
+.tag button{width:22px;height:22px;border-radius:calc(var(--radius) - 2px);display:grid;place-items:center;color:var(--sub);flex:none}
+.tag button:hover{background:var(--press);color:var(--text)}
+.tags .none{color:var(--dim);font-size:13px;line-height:28px}
+
+kbd,.kbd{display:inline-flex;align-items:center;height:22px;padding:0 6px;border:1px solid var(--sep);border-bottom-width:2px;border-radius:calc(var(--radius) - 2px);background:var(--elev);font:600 11.5px/1 var(--font);color:var(--text);font-variant-numeric:tabular-nums}
+.combo{display:inline-flex;gap:3px;align-items:center}
+
+/* option cards (density, fonts, colour-blind, patterns) */
+.cards{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.opt{position:relative;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--sep);border-radius:var(--radius);background:var(--bg);text-align:left;transition:border-color var(--t),background var(--t)}
+.opt:hover{border-color:var(--dim)}
+.opt[aria-checked="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.opt .on{position:absolute;right:8px;bottom:8px;width:16px;height:16px;border-radius:min(8px,var(--radius));background:var(--accent);color:var(--on-accent);display:none;place-items:center}
+.opt[aria-checked="true"] .on{display:grid}
+.opt .ot{font-size:13px;font-weight:600}
+.opt .od{font-size:12px;color:var(--sub);line-height:1.4}
+.dens{height:52px;border:1px solid var(--sep);border-radius:calc(var(--radius) - 2px);background:var(--elev);display:flex;flex-direction:column;justify-content:center;padding:0 8px;overflow:hidden}
+.dens i{display:block;height:4px;border-radius:2px;background:var(--press)}
+.dens i:nth-child(2n){width:70%}
+.fontprev{font-size:20px;line-height:1.1;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden}
+.cbsw{display:flex;gap:6px}
+.cbsw span{flex:1;height:22px;border-radius:calc(var(--radius) - 2px);display:grid;place-items:center;color:#fff}
+
+.pat{height:44px;border-radius:calc(var(--radius) - 2px);border:1px solid var(--sep);background-color:var(--bg)}
+.pat-dots{background-image:radial-gradient(var(--dim) 1.2px,transparent 1.4px);background-size:12px 12px}
+.pat-grid{background-image:linear-gradient(var(--sep) 1px,transparent 1px),linear-gradient(90deg,var(--sep) 1px,transparent 1px);background-size:14px 14px}
+.pat-diagonal{background-image:repeating-linear-gradient(45deg,var(--sep) 0 1px,transparent 1px 9px)}
+.pat-waves{background-image:radial-gradient(circle at 50% 0,transparent 6px,var(--sep) 6.5px 7.5px,transparent 8px);background-size:16px 10px}
+.pat-paper{background-image:radial-gradient(var(--sep) .8px,transparent 1px),radial-gradient(var(--sep) .8px,transparent 1px);background-size:7px 7px,11px 11px;background-position:0 0,3px 5px}
+
+/* app icon */
+.iconprev{width:56px;height:56px;border-radius:12px;flex:none;overflow:hidden;border:1px solid var(--sep);display:grid;place-items:center;background:var(--elev)}
+.iconprev img,.iconprev svg{width:100%;height:100%}
+.chatprev{width:120px;height:72px;border-radius:var(--radius);border:1px solid var(--sep);flex:none;position:relative;overflow:hidden;background:var(--bg) center/cover no-repeat}
+.chatprev .dimv{position:absolute;inset:0;background:var(--bg)}
+.chatprev i{position:absolute;height:12px;border-radius:6px}
+.chatprev i.a{left:8px;top:12px;width:58%;background:var(--bubble)}
+.chatprev i.b{right:8px;top:30px;width:46%;background:var(--accent)}
+.chatprev i.c{left:8px;top:48px;width:38%;background:var(--bubble)}
+
+/* lists (accounts, sounds, shortcuts, bookmarks, menu items) */
+.li{display:flex;align-items:center;gap:10px;min-height:calc(var(--row) + 6px);padding:6px 10px 6px 14px}
+.li+.li{border-top:1px solid var(--sep)}
+.li .grow{flex:1;min-width:0}
+.li .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .s{color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .acts{display:flex;gap:4px;align-items:center;flex:none}
+.li.drag{opacity:.4}
+.li.over{box-shadow:inset 0 2px 0 var(--accent)}
+.grip{color:var(--dim);cursor:grab;display:grid;place-items:center;width:18px;height:28px}
+.av{width:30px;height:30px;border-radius:calc(var(--radius) + 2px);background:var(--press);color:var(--text);display:grid;place-items:center;font-weight:600;font-size:12px;flex:none}
+.li .mono{font-family:var(--mono);font-size:12px;color:var(--sub)}
+.addform{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--sep);flex-wrap:wrap}
+.addform .inp{flex:1;min-width:120px}
+
+/* themes */
+.tgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(176px,1fr))}
+.tc{position:relative;display:flex;flex-direction:column;border:1px solid var(--sep);border-radius:var(--radius);overflow:hidden;background:var(--elev);transition:border-color var(--t)}
+.tc:hover{border-color:var(--dim)}
+.tc.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.tc .apply{display:block;width:100%;text-align:left}
+.tc .apply:focus-visible{outline-offset:-2px}
+.mock{display:flex;height:82px;background:var(--tb);border-bottom:1px solid var(--sep)}
+.m-side{width:36%;background:var(--ts);padding:9px 8px;display:flex;flex-direction:column;gap:6px;border-right:1px solid var(--tsep)}
+.m-logo{width:13px;height:13px;border-radius:3px;background:var(--tr);margin-bottom:2px}
+.m-line{height:4px;border-radius:2px;background:var(--th);width:90%}
+.m-line.s{width:60%}
+.m-line.t{background:var(--tt);width:70%;opacity:.8}
+.m-main{flex:1;padding:10px 9px;display:flex;flex-direction:column;gap:6px}
+.m-b{height:12px;border-radius:6px;background:var(--tbu);width:62%}
+.m-b.out{background:var(--ta);width:52%;align-self:flex-end}
+.m-b.s{width:40%}
+.tc .tn{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 10px;min-height:40px}
+.tc .tn .nm{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc .tn small{color:var(--dim);font-size:11px;font-weight:400}
+.tc .chk{position:absolute;right:7px;top:7px;width:20px;height:20px;border-radius:min(10px,var(--radius));background:var(--accent);color:var(--on-accent);display:grid;place-items:center;box-shadow:0 0 0 2px var(--bg)}
+
+.editor{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.editor .pv{position:sticky;top:16px}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 10px 7px 14px}
+.crow+.crow{border-top:1px solid var(--sep)}
+.crow .rt{font-size:13px}
+.crow .rd{font-size:11.5px;margin:0}
+.contrast{display:flex;flex-direction:column;gap:6px}
+.cr{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.cr .g{flex:1;min-width:0;color:var(--sub)}
+.cr .v{font-variant-numeric:tabular-nums;font-weight:600}
+.cr.okc .ic{color:var(--ok)}.cr.bad .ic{color:var(--warn)}.cr.bad .v{color:var(--warn)}
+
+/* big preview: a tiny Treogram */
+.mini{border:1px solid var(--sep);border-radius:var(--radius);overflow:hidden;background:var(--p-bg);color:var(--p-text);display:grid;grid-template-columns:118px 1fr;height:300px;font-size:11px;line-height:1.3}
+.mini .ms{background:var(--p-surface);border-right:1px solid var(--p-sep);padding:10px 8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mini .mlogo{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;margin-bottom:4px}
+.mini .mlogo i{width:14px;height:14px;border-radius:4px;background:var(--p-ring)}
+.mini .msearch{height:20px;border-radius:5px;background:var(--p-btn);color:var(--p-dim);padding:0 6px;display:flex;align-items:center;font-size:10px}
+.mini .mc{display:flex;align-items:center;gap:6px;padding:4px;border-radius:5px;min-width:0}
+.mini .mc.on{background:var(--p-hi)}
+.mini .mc i{width:20px;height:20px;border-radius:50%;background:var(--p-press);flex:none}
+.mini .mc div{min-width:0;flex:1}
+.mini .mc b{display:block;font-weight:600;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .mc span{display:block;color:var(--p-sub);font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .mm{display:flex;flex-direction:column;min-width:0}
+.mini .mh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--p-sep);font-weight:600}
+.mini .mh i{width:18px;height:18px;border-radius:50%;background:var(--p-press)}
+.mini .mh small{margin-left:auto;color:var(--p-dim);font-weight:400;font-size:9.5px}
+.mini .mb{flex:1;padding:10px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.mini .bb{max-width:78%;padding:6px 9px;border-radius:12px;background:var(--p-bubble);color:var(--p-text);align-self:flex-start}
+.mini .bb.me{background:var(--p-accent);color:var(--p-on);align-self:flex-end}
+.mini .mt{color:var(--p-dim);font-size:9.5px;align-self:center}
+.mini .mbtns{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 6px}
+.mini .mbtn{height:22px;padding:0 9px;border-radius:5px;background:var(--p-btn);display:grid;place-items:center;font-weight:600;font-size:10px}
+.mini .mbtn.pr{background:var(--p-accent);color:var(--p-on)}
+.mini .mbtn.ps{background:var(--p-press)}
+.mini .mbtn.hv{background:var(--p-accent2);color:var(--p-on)}
+.mini .mcomp{margin:4px 10px 10px;height:26px;border-radius:13px;border:1px solid var(--p-sep);display:flex;align-items:center;padding:0 10px;color:var(--p-sub)}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--sep);border-radius:var(--radius)}
+.group>.stats{border:0;border-bottom:1px solid var(--sep);border-radius:0}
+.stat{padding:12px 14px;min-width:0}
+.stat+.stat{border-left:1px solid var(--sep)}
+.stat .k{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+.stat .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
+.stat .v small{font-size:12px;color:var(--sub);font-weight:500;margin-left:2px}
+table.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);padding:9px 14px;border-bottom:1px solid var(--sep)}
+.tbl td{padding:8px 14px;border-top:1px solid var(--sep);vertical-align:middle}
+.tbl tr:first-child td{border-top:0}
+.tbl .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl .bar{height:4px;border-radius:2px;background:var(--hi);margin-top:5px;overflow:hidden}
+.tbl .bar i{display:block;height:100%;background:var(--accent)}
+.tbl .path{font-family:var(--mono);font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px;user-select:text}
+
+/* shortcuts */
+.kb{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 10px 7px 14px;min-height:calc(var(--row) + 6px)}
+.kb+.kb{border-top:1px solid var(--sep)}
+.kbtn{min-width:132px;height:30px;padding:0 8px;border:1px solid var(--sep);border-radius:var(--radius);display:inline-flex;align-items:center;justify-content:center;gap:4px;background:var(--bg);transition:border-color var(--t)}
+.kbtn:hover{border-color:var(--dim)}
+.kbtn.rec{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent);font-size:12.5px;font-weight:600}
+.kbtn .unb{color:var(--dim);font-size:12.5px}
+.kb .warnline{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--warn);font-size:12.5px}
+.kb .warnline .grow{flex:1;min-width:0}
+.kb .warnline .btn{color:var(--text)}
+.kb .hint{grid-column:1/-1;color:var(--sub);font-size:12px}
+
+/* updates */
+.upd{display:flex;gap:14px;align-items:center;padding:16px}
+.upd .big{width:40px;height:40px;border-radius:calc(var(--radius) + 2px);background:var(--hi);display:grid;place-items:center;color:var(--sub);flex:none}
+.upd .big.ok{color:var(--ok)}.upd .big.warn{color:var(--warn)}.upd .big.danger{color:var(--danger)}.upd .big.accent{color:var(--accent)}
+.upd .grow{flex:1;min-width:0}
+.upd .t{font-weight:600;font-size:15px}
+.upd .s{color:var(--sub);font-size:12.5px;margin-top:1px}
+.prog{height:6px;border-radius:3px;background:var(--hi);overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:var(--accent);transition:width .3s var(--ease)}
+.spin{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.md{font-size:13.5px;line-height:1.6;color:var(--text);user-select:text}
+.md h3,.md h4,.md h5{font-size:13px;font-weight:650;margin:14px 0 4px}
+.md h2{font-size:15px;font-weight:650;margin:16px 0 6px}
+.md>:first-child{margin-top:0}
+.md p{margin:6px 0}
+.md ul,.md ol{margin:6px 0 6px 20px}
+.md li{margin:2px 0}
+.md code{font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:4px;background:var(--hi)}
+.md pre{font-family:var(--mono);font-size:12px;padding:10px;border-radius:var(--radius);background:var(--elev);border:1px solid var(--sep);overflow:auto;margin:8px 0;white-space:pre}
+.md .lnk{color:var(--accent)}
+.md .url{color:var(--dim);font-size:12px}
+.notes{max-height:340px;overflow:auto;padding:14px 16px}
+
+/* advanced / about */
+details.raw summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px;font-weight:500;border-radius:var(--radius)}
+details.raw summary::-webkit-details-marker{display:none}
+details.raw summary .chev{transition:transform var(--t)}
+details.raw[open] summary .chev{transform:rotate(90deg)}
+details.raw pre{margin:0;border-top:1px solid var(--sep);padding:12px 14px;max-height:420px;overflow:auto;font:12px/1.55 var(--mono);color:var(--text);user-select:text;white-space:pre}
+.j-k{color:var(--accent2)}.j-s{color:var(--ok)}.j-n{color:var(--warn)}.j-b{color:var(--accent)}.j-z{color:var(--dim)}
+.about{display:flex;gap:18px;align-items:center;padding:20px}
+.about .logo{width:64px;height:64px;border-radius:calc(var(--radius) + 8px);background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
+.about h2{font-size:20px;font-weight:650;letter-spacing:-.01em}
+.about p{color:var(--sub);font-size:13px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0}
+.kv div{padding:9px 14px;border-top:1px solid var(--sep);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv div:nth-child(-n+2){border-top:0}
+.kv div:nth-child(odd){color:var(--sub);padding-right:24px}
+.kv div:nth-child(even){font-variant-numeric:tabular-nums;user-select:text}
+.explain{display:grid;gap:0}
+.explain .li{align-items:flex-start;padding:12px 14px}
+.explain .li svg{color:var(--accent);margin-top:2px}
+
+/* search */
+.cathead{display:flex;align-items:center;gap:10px;margin:30px 2px 10px;font-size:15px;font-weight:650}
+.catres{margin-bottom:38px}
+.cathead{margin-top:0}
+.cathead svg{color:var(--sub)}
+.cathead button{margin-left:auto}
+.searching .nosearch{display:none!important}
+
+/* toasts & modal */
+.toasts{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:50;pointer-events:none;width:max-content;max-width:calc(100% - 40px)}
+.toast{display:flex;align-items:center;gap:9px;padding:9px 14px 9px 11px;border:1px solid var(--sep);border-radius:var(--radius);background:var(--elev);color:var(--text);font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:auto;animation:toastIn var(--t) var(--ease)}
+.toast svg{color:var(--accent)}
+.toast.ok svg{color:var(--ok)}.toast.error svg{color:var(--danger)}.toast.warn svg{color:var(--warn)}
+.toast.out{opacity:0;transform:translateY(4px);transition:opacity var(--t),transform var(--t)}
+@keyframes toastIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:40;padding:20px;animation:fade var(--t) var(--ease)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.dlg{width:min(440px,100%);border:1px solid var(--sep);border-radius:var(--radius);background:var(--elev);box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.dlg h2{font-size:16px;font-weight:650;padding:18px 20px 0}
+.dlg .db{padding:8px 20px 4px;color:var(--sub);font-size:13.5px;line-height:1.55}
+.dlg .db b{color:var(--text)}
+.dlg .db .inp{width:100%;margin-top:10px}
+.dlg .df{display:flex;justify-content:flex-end;gap:8px;padding:16px 20px 18px}
+
+/* ───────── responsive ───────── */
+@media (max-width:900px){
+  .app{grid-template-columns:60px minmax(0,1fr)}
+  .brand{justify-content:center;padding:14px 0 10px}
+  .brand .bt,.navfoot,.nav .search{display:none}
+  .ni{justify-content:center;padding:0;height:38px}
+  .ni .lbl,.ni .dotn{display:none}
+  .ni[aria-current="page"]::before{top:10px;bottom:10px}
+  .navlist{padding:2px 8px 12px}
+  .topsearch{display:block;position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--sep);padding:10px 20px}
+  .topsearch .search{margin:0;max-width:740px}
+  .page{padding:24px 22px 56px}
+}
+@container main (max-width:820px){
+  .editor{grid-template-columns:minmax(0,1fr)}
+  .editor .pv{position:static;order:-1}
+}
+@container main (max-width:600px){
+  .row{flex-wrap:wrap}
+  .rc{max-width:100%;justify-content:flex-start}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat:nth-child(3){border-left:0}
+  .stat:nth-child(n+3){border-top:1px solid var(--sep)}
+  .range{min-width:0;width:100%}
+  .tbl .path{max-width:180px}
+}
+.agent{display:flex;flex-direction:column;gap:12px}
+.agent :is(textarea,input,select){width:100%;min-width:0}
+.agent textarea.inp{height:auto;min-height:78px;resize:vertical;padding:10px 12px;line-height:1.5}
+.agent .seg{align-self:start}
+.agent .sel{appearance:auto;padding-inline:9px;flex:1}
+.agent .btns{gap:9px}
+.agent-post{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--sep)}
+.agent-post .excerpt{flex:1;min-width:135px}
+.agent-post .excerpt>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.agent-preview{border-top:1px solid var(--sep);padding-top:10px;display:grid;gap:9px}
+.agent-line{display:flex;gap:10px;align-items:baseline;font-size:13px;overflow-wrap:anywhere;user-select:text}
+.agent-line b{flex:none;width:56px}
+.agent [role="alert"]{color:var(--danger)}
+.agent details>summary{cursor:pointer;font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="nav" aria-label="Settings categories">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/><path d="M9.2 9h5.6M12 9v5.5"/></svg></span>
+      <div class="bt"><b>Settings</b><small>Treogram</small></div>
+    </div>
+    <div class="search" role="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="q" data-search placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" maxlength="60">
+      <button class="clear" data-act="clearSearch" aria-label="Clear search" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <nav class="navlist" id="navlist"></nav>
+    <div class="navfoot"><span id="navver">Treogram</span><span id="navchan"></span></div>
+  </aside>
+  <main class="main" id="main">
+    <div class="topsearch">
+      <div class="search" role="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="q2" data-search placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" maxlength="60">
+        <button class="clear" data-act="clearSearch" aria-label="Clear search" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+    </div>
+    <div class="page" id="page" aria-live="polite"></div>
+  </main>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div id="modal"></div>
+<input type="file" id="fileIcon" accept=".png,.ico" hidden>
+<input type="file" id="fileChatBg" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
+<input type="file" id="fileTheme" accept=".treotheme,.json" hidden>
+<input type="file" id="fileSound" accept=".mp3,.wav,.ogg" hidden>
+
+<script>/*__THEMES__*/</script>
+<script>
+"use strict";
+// ═════════════════════════════ basics ═════════════════════════════
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const same = (a, b) => {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null || typeof a !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => same(a[k], b[k]));
+};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const HAS_IPC = !!(window.ipc && window.ipc.postMessage);
+
+function send(t, o) {
+  const msg = Object.assign({ t }, o || {});
+  if (HAS_IPC) {
+    try { window.ipc.postMessage(JSON.stringify(msg)); } catch (_) {}
+  } else {
+    console.log("[settings → hub]", msg);
+    if (window.__mockHub) window.__mockHub(msg);
+  }
+}
+const act = (action, args) => send("action", Object.assign({}, args, { action }));
+
+const svg = (d, w = 18, extra = "") => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
+const P = {
+  agents: '<path d="m4 16 12-12a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1zM14 6l4 4M13 20h8"/>',
+  general: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  appearance: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.2" r="1"/><circle cx="14.8" cy="7.2" r="1"/>',
+  themes: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>',
+  sounds: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  notifications: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  messaging: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>',
+  privacy: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
+  accessibility: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.6" r="1.1"/><path d="M7.5 10.2h9M12 10.2v4M9.6 18l2.4-3.8 2.4 3.8"/>',
+  shortcuts: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M7.5 14h9"/>',
+  performance: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  updates: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v8M8.5 12l3.5 3.5 3.5-3.5"/>',
+  advanced: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/>',
+};
+const I = {
+  x: (w = 14) => svg('<path d="M18 6 6 18M6 6l12 12"/>', w, 'stroke-width="2"'),
+  check: (w = 12) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', w, 'stroke-width="2.6"'),
+  play: (w = 14) => svg('<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>', w),
+  trash: (w = 16) => svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', w),
+  up: (w = 16) => svg('<path d="m6 15 6-6 6 6"/>', w),
+  down: (w = 16) => svg('<path d="m6 9 6 6 6-6"/>', w),
+  right: (w = 14) => svg('<path d="m9 6 6 6-6 6"/>', w),
+  left: (w = 16) => svg('<path d="m15 6-6 6 6 6"/>', w),
+  grip: (w = 14) => svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>', w, 'stroke-width="2.6"'),
+  reset: (w = 13) => svg('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>', w, 'stroke-width="2"'),
+  folder: (w = 16) => svg('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>', w),
+  external: (w = 14) => svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', w),
+  edit: (w = 15) => svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', w),
+  plus: (w = 14) => svg('<path d="M12 5v14M5 12h14"/>', w, 'stroke-width="2"'),
+  heart: (w = 12) => svg('<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z" fill="currentColor"/>', w),
+  warn: (w = 16) => svg('<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2h.01"/>', w),
+  info: (w = 16) => svg(P.about, w),
+  ok: (w = 16) => svg('<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.2 9.5"/>', w),
+  err: (w = 16) => svg('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>', w),
+  upload: (w = 15) => svg('<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>', w),
+  download: (w = 15) => svg('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>', w),
+  copy: (w = 15) => svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>', w),
+  refresh: (w = 15) => svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>', w),
+  spinner: (w = 18) => svg('<path d="M21 12a9 9 0 1 1-9-9"/>', w, 'class="spin" stroke-width="2"'),
+  image: (w = 18) => svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>', w),
+  lock: (w = 18) => svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>', w),
+  globe: (w = 18) => svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/>', w),
+  pc: (w = 18) => svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', w),
+  keyb: (w = 18) => svg(P.shortcuts, w),
+  logo: (w = 34) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/><path d="M9.2 9h5.6M12 9v5.5"/></svg>`,
+};
+
+// ═════════════════════════════ static data ═════════════════════════════
+const CATS = [
+  { id: "general", title: "General", desc: "How Treogram starts, closes and which Instagram account it uses.", kw: "startup windows tray accounts profiles" },
+  { id: "agents", title: "Feed & AI tools", desc: "Shape your feed, draft a post or browse your professional account.", kw: "meta api instagram ollama feed agents note caption for you super like dislike filters blocking recommendations" },
+  { id: "appearance", title: "Appearance", desc: "Density, type, size and the shape of Treogram's own interface.", kw: "look layout font scale sidebar icon background" },
+  { id: "themes", title: "Themes", desc: "Colour themes for Treogram and Instagram. Make your own in the editor.", kw: "colours colors palette dark light" },
+  { id: "sounds", title: "Sounds", desc: "What texts and calls sound like. Import your own short sounds.", kw: "audio ringtone tone" },
+  { id: "notifications", title: "Notifications", desc: "Who can reach you, when, and how alerts look.", kw: "alerts quiet hours mute dnd do not disturb" },
+  { id: "messaging", title: "Messaging", desc: "Writing, right-click menu, videos, focus modes, bookmarks and sidebar shortcuts.", kw: "drafts menu video focus bookmarks shortcuts" },
+  { id: "privacy", title: "Privacy & Security", desc: "What Treogram keeps on this PC, and how to remove it.", kw: "data backup sign out storage" },
+  { id: "accessibility", title: "Accessibility", desc: "Motion, contrast, colour vision and link styles.", kw: "a11y motion contrast colour blind color blind" },
+  { id: "shortcuts", title: "Keyboard Shortcuts", desc: "Click a shortcut to record a new one. Works in Treogram and on Instagram's page.", kw: "keys hotkeys keyboard bindings" },
+  { id: "performance", title: "Performance", desc: "Memory, graphics and background work.", kw: "memory gpu ram speed" },
+  { id: "updates", title: "Updates", desc: "Keep Treogram current. Updates are signed and checked before they install.", kw: "version release upgrade" },
+  { id: "advanced", title: "Advanced", desc: "Logs, restarts and a look at the raw configuration.", kw: "config json logs reset defaults" },
+  { id: "about", title: "About Treogram", desc: "", kw: "version credits license about" },
+];
+const catOf = (id) => CATS.find((c) => c.id === id) || CATS[0];
+
+// Mirror of Config::default() in src/config.rs (used for "reset" affordances).
+const DEF = {
+  mode: "all", notify_messages: true, notify_calls: true, notify_missed: true, notify_typing: true, show_previews: true,
+  quiet: { enabled: false, start: 1320, end: 480, allow_priority: true, allow_calls: true },
+  muted_chats: [], mute_keywords: [], card_seconds: 6, priority: [],
+  close_to_tray: true, start_with_windows: false, start_minimized: false, start_page: "inbox", remember_window: true, hide_ig_nav: true,
+  sound_message: "soft", sound_priority: "warm", sound_call: "ring-soft", sound_missed: "soft",
+  theme: "instagram", density: "comfortable", font: "system", font_everywhere: false, ui_scale: 100, radius: 6,
+  sidebar_side: "left", sidebar_mode: "expanded", sidebar_width: 340, shortcuts: [], titlebar: "theme", titlebar_color: "#101012",
+  sidebar_tools: true, sidebar_notes: true, sidebar_filter: false, alert_history: true,
+  chat_bg: { kind: "none", value: "", dim: 30 }, app_icon: "default",
+  reduced_motion: false, colorblind: "none", high_contrast: false, underline_links: false,
+  drafts: true, custom_menu: true, menu_items: ["copy", "paste", "save", "copyLink", "openBrowser", "bookmark", "pip", "emoji"],
+  video_controls: true, video_speed: 100, focus_mode: false, messages_only: false, keys: {},
+  gpu: true, watcher: true, trim_when_hidden: true, auto_update: true, update_channel: "stable", install_on_quit: true, skipped_version: "",
+};
+const FONTS = [
+  ["system", "System", '"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif'],
+  ["segoe", "Segoe UI", '"Segoe UI",Tahoma,sans-serif'],
+  ["bahnschrift", "Bahnschrift", 'Bahnschrift,"Segoe UI",sans-serif'],
+  ["georgia", "Georgia", 'Georgia,"Times New Roman",serif'],
+  ["cascadia", "Cascadia", '"Cascadia Code","Cascadia Mono",Consolas,monospace'],
+  ["verdana", "Verdana", 'Verdana,Geneva,sans-serif'],
+];
+const PATTERNS = [["dots", "Dots"], ["grid", "Grid"], ["diagonal", "Diagonal"], ["waves", "Waves"], ["paper", "Paper"]];
+const COLOR_KEYS = [
+  ["bg", "Background", "Behind everything"], ["surface", "Surface", "Sidebar, cards and menus"], ["hi", "Hover", "Rows under the pointer"],
+  ["btn", "Buttons", "Secondary buttons and fields"], ["press", "Pressed", "Pressed buttons, avatars"], ["sep", "Separators", "Hairlines between things"],
+  ["text", "Text", "Main text"], ["sub", "Secondary text", "Descriptions and times"], ["dim", "Muted text", "Hints and placeholders"],
+  ["accent", "Accent", "Buttons, links, your bubbles"], ["accent2", "Accent hover", "Accent under the pointer"], ["bubble", "Their bubbles", "Messages from others"],
+];
+const DARK_BASE = { bg: "#0c0c0e", surface: "#141417", hi: "#1d1d21", btn: "#26262b", press: "#33333a", sep: "#232328", text: "#f2f2f3", sub: "#a3a3ab", dim: "#6e6e78", accent: "#5b8cff", accent2: "#7ea4ff", bubble: "#26262b" };
+const LIGHT_BASE = { bg: "#ffffff", surface: "#f6f6f7", hi: "#eeeef0", btn: "#e8e8eb", press: "#d9d9de", sep: "#e1e1e5", text: "#111114", sub: "#5e5e68", dim: "#8d8d97", accent: "#2f6bff", accent2: "#1f55d6", bubble: "#ececef" };
+// What the "Instagram" card shows (Instagram's own dark look).
+const IG_LOOK = { bg: "#000000", surface: "#121212", hi: "#1a1a1a", btn: "#262626", press: "#363636", sep: "#262626", text: "#f5f5f5", sub: "#a8a8a8", dim: "#737373", accent: "#4a5df9", accent2: "#1877f2", bubble: "#262626",
+  ring: "linear-gradient(45deg,#feda75 0%,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5 100%)" };
+const CB = {
+  none: { label: "Off", desc: "Standard colours" },
+  deuteranopia: { label: "Deuteranopia", desc: "Green-weak", danger: "#d55e00", ok: "#0072b2", warn: "#e69f00" },
+  protanopia: { label: "Protanopia", desc: "Red-weak", danger: "#d55e00", ok: "#0072b2", warn: "#e69f00" },
+  tritanopia: { label: "Tritanopia", desc: "Blue-weak", danger: "#d81b60", ok: "#009e73", warn: "#ffb000" },
+};
+const STATUS = { dark: { danger: "#f0524f", ok: "#2fbf71", warn: "#e8a33d" }, light: { danger: "#c8332b", ok: "#13834a", warn: "#a85f00" } };
+const BUILTIN = () => (typeof TREO_THEMES !== "undefined" && Array.isArray(TREO_THEMES) ? TREO_THEMES : [{ id: "instagram", name: "Instagram", note: "Follows Instagram" }]);
+
+// ═════════════════════════════ colour helpers ═════════════════════════════
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+function normHex(s) {
+  let v = String(s || "").trim().toLowerCase();
+  if (!v.startsWith("#")) v = "#" + v;
+  if (/^#[0-9a-f]{3}$/.test(v)) v = "#" + v.slice(1).split("").map((c) => c + c).join("");
+  return HEX_RE.test(v) ? v : null;
+}
+function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function toHex(r, g, b) { return "#" + [r, g, b].map((x) => clamp(Math.round(x), 0, 255).toString(16).padStart(2, "0")).join(""); }
+function mix(a, b, t) { const x = rgb(a), y = rgb(b); return toHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t); }
+function lum(hex) {
+  return rgb(hex).map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); })
+    .reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+}
+function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+const onColor = (hex) => (contrast(hex, "#ffffff") >= contrast(hex, "#111114") ? "#ffffff" : "#111114");
+const prefersDark = () => !window.matchMedia || window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+// ═════════════════════════════ formatting ═════════════════════════════
+function bytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + " B";
+  const u = ["KiB", "MiB", "GiB", "TiB"];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return (n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2)) + " " + u[i];
+}
+const mb = (v) => { v = Number(v) || 0; return v >= 1024 ? (v / 1024).toFixed(2) + " GiB" : Math.round(v) + " MiB"; };
+const toMs = (ts) => { ts = Number(ts) || 0; return ts && ts < 1e12 ? ts * 1000 : ts; };
+function ago(ts) {
+  const ms = toMs(ts);
+  if (!ms) return "never";
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 45) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) { const h = Math.round(s / 3600); return h + (h === 1 ? " hour ago" : " hours ago"); }
+  const d = Math.round(s / 86400);
+  return d === 1 ? "yesterday" : d < 30 ? d + " days ago" : new Date(ms).toLocaleDateString();
+}
+const dateStr = (ts) => { const ms = typeof ts === "string" ? Date.parse(ts) : toMs(ts); return ms ? new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : ""; };
+function duration(sec) {
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return m ? `${m}m ${sec % 60}s` : `${sec}s`;
+}
+const minToTime = (m) => { m = ((Number(m) || 0) % 1440 + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+const clock = (m) => { m = ((Number(m) || 0) % 1440 + 1440) % 1440; return new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+const timeToMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? (Number(m[1]) * 60 + Number(m[2])) % 1440 : null; };
+const initials = (name) => {
+  const p = String(name || "?").replace(/[^\p{L}\p{N}\s._-]/gu, "").split(/[\s._-]+/).filter(Boolean);
+  return ((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+};
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+
+// ═════════════════════════════ state ═════════════════════════════
+let S = null;                 // everything the hub sent
+let cat = "general";          // current category
+let query = "";               // settings search
+let pending = false;          // a render waits for the user to finish dragging/typing
+let pointerDown = false;
+const ui = {
+  editing: null,              // theme being edited: { id|null, name, mode, colors, base, dirty }
+  recording: null,            // action id whose shortcut is being recorded
+  conflict: null,             // { id, combo, other }
+  renameProfile: null,        // profile id being renamed
+  renameCollection: null,     // collection name being renamed
+  menuOrder: null,            // full right-click item order (checked first)
+  soundBusy: false, soundNote: "",
+  chatBgBusy: false, iconBusy: false,
+  rawOpen: false,
+};
+const cfg = () => (S && S.cfg) || {};
+
+// ═════════════════════════════ look ═════════════════════════════
+// Same idea as the sidebar: the hub's look decides every colour; a null theme means "follow
+// Instagram", which here is a neutral dark or light palette following Windows.
+function themeColors(look) {
+  const t = look && look.theme;
+  if (t && HEX_RE.test(t.bg || "")) {
+    const c = {};
+    for (const [k] of COLOR_KEYS) c[k] = normHex(t[k]) || (t.mode === "light" ? LIGHT_BASE : DARK_BASE)[k];
+    return { mode: t.mode === "light" ? "light" : "dark", c, ring: t.ring || c.accent };
+  }
+  const dark = prefersDark();
+  return { mode: dark ? "dark" : "light", c: Object.assign({}, dark ? DARK_BASE : LIGHT_BASE), ring: dark ? DARK_BASE.accent : LIGHT_BASE.accent };
+}
+let lastLookKey = "";
+function applyLook(look) {
+  look = look || {};
+  const { mode, c, ring } = themeColors(look);
+  if (look.highContrast) {
+    c.sep = mix(c.sep, c.text, 0.45);
+    c.sub = mix(c.sub, c.text, 0.55);
+    c.dim = mix(c.dim, c.text, 0.45);
+    c.btn = mix(c.btn, c.text, 0.08);
+  }
+  const st = Object.assign({}, STATUS[mode]);
+  const cb = CB[look.colorblind] || CB.none;
+  if (cb.danger) Object.assign(st, { danger: cb.danger, ok: cb.ok, warn: cb.warn });
+  const dens = { compact: ["6px", "34px"], comfortable: ["10px", "42px"], spacious: ["14px", "50px"] }[look.density] || ["10px", "42px"];
+  const vars = {
+    "--bg": c.bg, "--elev": c.surface, "--hi": c.hi, "--btn": c.btn, "--press": c.press, "--sep": c.sep,
+    "--text": c.text, "--sub": c.sub, "--dim": c.dim, "--accent": c.accent, "--accent2": c.accent2, "--bubble": c.bubble,
+    "--on-accent": onColor(c.accent), "--ring": ring, "--danger": st.danger, "--ok": st.ok, "--warn": st.warn,
+    "--radius": clamp(Number(look.radius ?? 6), 0, 14) + "px", "--pad": dens[0], "--row": dens[1],
+    "--font": look.fontStack || FONTS[0][2],
+  };
+  const key = JSON.stringify([vars, mode, !!look.reducedMotion, !!look.underlineLinks]);
+  if (key === lastLookKey) return;
+  lastLookKey = key;
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.style.colorScheme = mode;
+  root.dataset.mode = mode;
+  root.classList.toggle("reduced-motion", !!look.reducedMotion);
+  root.classList.toggle("underline-links", !!look.underlineLinks);
+  root.classList.toggle("high-contrast", !!look.highContrast);
+}
+if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { lastLookKey = ""; applyLook(S && S.look); });
+
+// The look the hub would send for this config: applied at once for instant feedback, then
+// replaced by the hub's own look when it arrives.
+function lookFromCfg(c) {
+  const id = c.theme || "instagram";
+  let theme = null;
+  const b = BUILTIN().find((t) => t.id === id);
+  if (b && b.mode) theme = Object.assign({}, b);
+  const ct = (c.custom_themes || []).find((t) => t.id === id);
+  if (ct) theme = Object.assign({ id: ct.id, name: ct.name, mode: ct.mode, ring: (ct.colors || {}).accent }, ct.colors);
+  const f = FONTS.find((x) => x[0] === c.font) || FONTS[0];
+  const keys = {};
+  for (const [aid, , dk] of (S && S.actions) || []) { const k = keyFor(aid, c); if (k) keys[k] = aid; void dk; }
+  return Object.assign({}, (S && S.look) || {}, {
+    themeId: id, theme, font: f[0], fontStack: f[2], fontEverywhere: !!c.font_everywhere, density: c.density, radius: c.radius,
+    uiScale: c.ui_scale, reducedMotion: !!c.reduced_motion, colorblind: c.colorblind, highContrast: !!c.high_contrast,
+    underlineLinks: !!c.underline_links, focusMode: !!c.focus_mode, messagesOnly: !!c.messages_only, hideNav: !!c.hide_ig_nav,
+    drafts: !!c.drafts, customMenu: !!c.custom_menu, menuItems: c.menu_items || [], videoControls: !!c.video_controls,
+    videoSpeed: c.video_speed, keys,
+    chatBg: Object.assign({}, ((S && S.look) || {}).chatBg || {}, c.chat_bg || {}),
+  });
+}
+const LOOK_KEYS = new Set(["theme", "custom_themes", "font", "density", "radius", "reduced_motion", "colorblind", "high_contrast", "underline_links", "font_everywhere", "ui_scale"]);
+
+// ═════════════════════════════ settings values ═════════════════════════════
+function getPath(path, src) {
+  return path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), src || cfg());
+}
+const defOf = (path) => getPath(path, (S && S.defaults) || DEF);
+const isDefault = (path) => defOf(path) === undefined || same(getPath(path), defOf(path));
+
+// Save one setting. Nested paths ("quiet.start") send their whole top-level object.
+function setVal(path, value, opts) {
+  if (!S) return;
+  const parts = path.split(".");
+  const top = parts[0];
+  if (parts.length > 1) {
+    const obj = clone(S.cfg[top]) || {};
+    let o = obj;
+    for (let i = 1; i < parts.length - 1; i++) o = o[parts[i]] = o[parts[i]] || {};
+    o[parts[parts.length - 1]] = value;
+    S.cfg[top] = obj;
+  } else {
+    S.cfg[top] = value;
+  }
+  send("set", { key: top, value: S.cfg[top] });
+  if (LOOK_KEYS.has(top)) { S.look = lookFromCfg(S.cfg); applyLook(S.look); }
+  if (!(opts && opts.quiet)) render();
+}
+function resetVal(path) {
+  const parts = path.split(".");
+  if (parts.length > 1) return setVal(path, clone(defOf(path)));
+  if (S) S.cfg[path] = clone(defOf(path));
+  act("resetSetting", { key: path });
+  if (LOOK_KEYS.has(path)) { S.look = lookFromCfg(S.cfg); applyLook(S.look); }
+  render();
+}
+
+function keyFor(id, c) {
+  c = c || cfg();
+  if (c.keys && Object.prototype.hasOwnProperty.call(c.keys, id)) return c.keys[id] || "";
+  const a = ((S && S.actions) || []).find((x) => x[0] === id);
+  return a ? a[2] || "" : "";
+}
+
+// ═════════════════════════════ building blocks ═════════════════════════════
+const strip = (h) => String(h || "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ");
+const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+let uid = 0;
+
+function resetBtn(path, label) {
+  if (!path || isDefault(path)) return "";
+  return `<button class="reset" data-act="reset" data-path="${esc(path)}" data-fk="reset:${esc(path)}" title="Back to the default" aria-label="Reset ${esc(label)} to default">${I.reset()}Reset</button>`;
+}
+// One setting row. `desc` is trusted HTML written in this file; user text must be escaped by the caller.
+function row(o) {
+  const stack = /\bstack\b/.test(o.cls || "");
+  const reset = o.path && !o.noReset ? resetBtn(o.path, o.label) : "";
+  const s = [o.label, strip(o.desc), o.s].filter(Boolean).join(" ");
+  return `<div class="row ${o.cls || ""}" data-s="${esc(s)}"${o.style ? ` style="${o.style}"` : ""}>
+    <div class="rl"><div class="rt">${esc(o.label)}${o.badge || ""}${stack ? reset : ""}</div>${o.desc ? `<div class="rd">${o.desc}</div>` : ""}${stack ? "" : o.extra || ""}</div>
+    ${stack ? o.ctl || "" : `<div class="rc">${reset}${o.ctl || ""}</div>`}${stack ? o.extra || "" : ""}</div>`;
+}
+function sec(label, inner, o = {}) {
+  return `<section class="sec${o.cls ? " " + o.cls : ""}"><div class="sl"><span>${esc(label)}</span>${o.aside ? `<span class="sla">${o.aside}</span>` : ""}</div>
+    ${o.bare ? inner : `<div class="group">${inner}</div>`}${o.note ? `<p class="note">${o.note}</p>` : ""}</section>`;
+}
+function toggle(path, label, o = {}) {
+  const on = !!getPath(path);
+  return `<button class="sw" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-act="toggle" data-path="${esc(path)}" data-fk="sw:${esc(path)}${o.fk || ""}"></button>`;
+}
+function seg(path, opts, label, o = {}) {
+  const cur = getPath(path);
+  return `<div class="seg" role="radiogroup" aria-label="${esc(label)}">${opts.map(([v, l]) =>
+    `<button role="radio" aria-checked="${same(cur, v)}" data-act="seg" data-path="${esc(path)}" data-v="${esc(JSON.stringify(v))}" data-fk="seg:${esc(path)}:${esc(String(v))}${o.fk || ""}">${esc(l)}</button>`).join("")}</div>`;
+}
+function select(path, groups, label, o = {}) {
+  const cur = getPath(path);
+  const opt = ([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
+  const body = groups.map((g) => (g.label ? `<optgroup label="${esc(g.label)}">${g.items.map(opt).join("")}</optgroup>` : g.items.map(opt).join(""))).join("");
+  return `<span class="selw"><select class="sel" aria-label="${esc(label)}" data-act="select" data-path="${esc(path)}" data-fk="sel:${esc(path)}${o.fk || ""}">${body}</select></span>`;
+}
+function range(path, min, max, step, fmt, label, o = {}) {
+  const v = clamp(Number(getPath(path) ?? min), min, max);
+  const p = ((v - min) / (max - min)) * 100;
+  return `<div class="range"><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" style="--p:${p}%" aria-label="${esc(label)}" aria-valuetext="${esc(fmt(v))}"
+    data-act="range" data-path="${esc(path)}" data-fmt="${esc(o.unit || "")}" data-fk="range:${esc(path)}${o.fk || ""}"><output class="num">${esc(fmt(v))}</output></div>`;
+}
+function colorCtl(path, label, o = {}) {
+  const v = normHex(getPath(path)) || "#000000";
+  return `<span class="color"><input type="color" value="${v}" aria-label="${esc(label)}" data-act="color" data-path="${esc(path)}" data-fk="color:${esc(path)}${o.fk || ""}">
+    <input class="inp hex" value="${v}" maxlength="7" spellcheck="false" aria-label="${esc(label)} hex value" data-act="hex" data-path="${esc(path)}" data-fk="hex:${esc(path)}${o.fk || ""}"></span>`;
+}
+const btn = (label, a, o = {}) => `<button class="btn${o.cls ? " " + o.cls : ""}" data-act="${a}"${o.attrs ? " " + o.attrs : ""}${o.title ? ` title="${esc(o.title)}"` : ""}${o.disabled ? " disabled" : ""}>${o.icon || ""}${label ? esc(label) : ""}</button>`;
+const iconBtn = (icon, a, title, attrs = "") => `<button class="btn ghost icon sm" data-act="${a}" title="${esc(title)}" aria-label="${esc(title)}" ${attrs}>${icon}</button>`;
+const kbdCombo = (combo) => (combo ? `<span class="combo">${combo.split(/\+(?!$)/).map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span>` : "");
+const fmtRange = { pct: (v) => v + "%", px: (v) => v + " px", s: (v) => v + " s", "%": (v) => v + "%" };
+
+// ═════════════════════════════ render frame ═════════════════════════════
+function shouldDefer(force) {
+  const ae = document.activeElement;
+  if (!ae || !$("#page").contains(ae)) return false;
+  if (ae.type === "range" && pointerDown) return true;
+  if (!force && (ae.tagName === "SELECT" || ae.type === "color")) return true; // keep an open picker open
+  return false;
+}
+function render(opts = {}) {
+  if (!S) return;
+  if (shouldDefer(opts.force)) { pending = true; return; }
+  pending = false;
+  const page = $("#page"), main = $("#main");
+  const ae = document.activeElement;
+  const fk = ae && page.contains(ae) && ae.dataset ? ae.dataset.fk : null;
+  let selRange = null;
+  try { if (fk && typeof ae.selectionStart === "number") selRange = [ae.selectionStart, ae.selectionEnd]; } catch (_) {}
+  const keep = {};
+  for (const el of $$("[data-keep]", page)) if (el.dataset.fk) keep[el.dataset.fk] = el.value;
+  const scroll = main.scrollTop;
+
+  uid = 0;
+  const wide = !query && (cat === "themes" || cat === "performance");
+  page.className = "page" + (wide ? " wide" : "") + (query ? " searching" : "");
+  page.innerHTML = query ? renderSearch() : renderCat(cat, true);
+  for (const el of $$("[data-keep]", page)) if (el.dataset.fk in keep) el.value = keep[el.dataset.fk];
+  if (query) filterSearch(page);
+  if (opts.enter) { page.classList.add("enter"); main.scrollTop = 0; } else main.scrollTop = scroll;
+
+  // A freshly shown field (e.g. "rename") takes focus once; otherwise focus goes back where it was.
+  let autof = $("[data-autofocus]", page);
+  if (autof && autof.dataset.fk === fk) autof = null;
+  const target = autof || (fk && $(`[data-fk="${CSS.escape(fk)}"]`, page));
+  if (target) {
+    target.focus({ preventScroll: true });
+    if (autof) { try { autof.select(); } catch (_) {} }
+    else if (selRange) { try { target.setSelectionRange(selRange[0], selRange[1]); } catch (_) {} }
+  }
+  renderNav();
+}
+let navMarkup = "";
+function renderNav() {
+  const upd = S && S.update && ["available", "ready"].includes(S.update.state);
+  const nav = $("#navlist");
+  const markup = CATS.map((c, i) =>
+    `${i === CATS.length - 1 ? '<div class="navsep"></div>' : ""}<button class="ni" data-act="goCat" data-cat="${c.id}" title="${esc(c.title)}"${!query && c.id === cat ? ' aria-current="page"' : ""}>${svg(P[c.id], 18)}<span class="lbl">${esc(c.title)}</span>${c.id === "updates" && upd ? '<span class="dotn" title="Update available"></span>' : ""}</button>`).join("");
+  if (markup !== navMarkup) {
+    const active = document.activeElement;
+    const focused = nav.contains(active) ? active.dataset.cat : "";
+    nav.innerHTML = navMarkup = markup;
+    if (focused) $(`[data-cat="${CSS.escape(focused)}"]`, nav)?.focus({ preventScroll: true });
+  }
+  $("#navver").textContent = S && S.version ? "Version " + S.version : "Treogram";
+  $("#navchan").textContent = S && S.cfg && S.cfg.update_channel === "beta" ? "Beta" : "";
+}
+function renderCat(id, withHead) {
+  const c = catOf(id);
+  const head = withHead && id !== "about" && !(id === "themes" && ui.editing) ? `<header class="ph"><h1>${esc(c.title)}</h1><p>${esc(c.desc)}</p></header>` : "";
+  const fn = { general: catGeneral, appearance: catAppearance, themes: catThemes, sounds: catSounds, notifications: catNotifications,
+    messaging: catMessaging, agents: catAgents, privacy: catPrivacy, accessibility: catAccessibility, shortcuts: catShortcuts, performance: catPerformance,
+    updates: catUpdates, advanced: catAdvanced, about: catAbout }[c.id];
+  return head + fn(!withHead);
+}
+function renderSearch() {
+  let h = `<header class="ph"><h1>Search</h1><p>Settings matching “${esc(query)}”. Changes save as you make them.</p></header>`;
+  for (const c of CATS) {
+    if (c.id === "about") continue;
+    h += `<section class="catres" data-cat="${c.id}"><div class="cathead">${svg(P[c.id], 18)}<span>${esc(c.title)}</span>
+      <button class="btn ghost sm" data-act="goCat" data-cat="${c.id}">Open ${I.right(12)}</button></div>${renderCat(c.id, false)}</section>`;
+  }
+  return h + `<div class="empty nores" hidden>No settings match “${esc(query)}”. Try a shorter or different word.</div>`;
+}
+function filterSearch(page) {
+  const words = norm(query).split(" ").filter(Boolean);
+  const hit = (t) => { t = norm(t); return words.every((w) => t.includes(w)); };
+  let any = false;
+  for (const box of $$(".catres", page)) {
+    const c = catOf(box.dataset.cat);
+    const all = hit(c.title + " " + c.kw);
+    let n = 0;
+    for (const r of $$("[data-s]", box)) { const ok = all || hit(r.dataset.s); r.hidden = !ok; if (ok) n++; }
+    for (const s of $$(".sec", box)) s.hidden = !$$("[data-s]", s).some((r) => !r.hidden);
+    box.hidden = !n;
+    if (n) any = true;
+  }
+  $(".nores", page).hidden = any;
+}
+function goCat(id) {
+  if (ui.editing && ui.editing.dirty && id !== "themes") {
+    return confirmBox({ title: "Discard theme changes?", body: "You have unsaved changes in the theme editor.", ok: "Discard", danger: true })
+      .then((yes) => { if (yes) { ui.editing = null; goCat(id); } });
+  }
+  ui.recording = null; ui.conflict = null;
+  if (query) setQuery("");
+  cat = id;
+  try { sessionStorage.setItem("treogram-settings-cat", id); } catch (_) {}
+  render({ enter: true });
+  if (id === "performance") act("refreshStats");
+}
+function setQuery(q) {
+  query = q;
+  for (const el of $$("[data-search]")) if (el.value !== q) el.value = q;
+  for (const b of $$(".search .clear")) b.hidden = !q;
+  render({ enter: false });
+  $("#main").scrollTop = 0;
+}
+
+// ═════════════════════════════ General ═════════════════════════════
+function catGeneral() {
+  let h = sec("Startup",
+    row({ path: "start_with_windows", label: "Start with Windows", desc: "Open Treogram when you sign in to Windows, so calls and texts reach you right away.", ctl: toggle("start_with_windows", "Start with Windows"), s: "autostart boot login" }) +
+    row({ path: "start_minimized", label: "Start hidden", desc: "Start quietly in the notification area instead of opening the window.", ctl: toggle("start_minimized", "Start hidden"), s: "minimized tray" }) +
+    row({ path: "start_page", label: "Start page", desc: "What Instagram shows when Treogram opens.", ctl: seg("start_page", [["inbox", "Inbox"], ["home", "Home"], ["last", "Last page"]], "Start page"), s: "open first home inbox" }) +
+    row({ path: "remember_window", label: "Remember window size", desc: "Reopen in the same place and at the same size.", ctl: toggle("remember_window", "Remember window size"), s: "position" }));
+  h += sec("Closing",
+    row({ path: "close_to_tray", label: "Keep running when closed", desc: "Closing the window keeps Treogram in the notification area so alerts keep coming. Quit from the tray icon's menu.", ctl: toggle("close_to_tray", "Keep running when closed"), s: "tray background exit quit" }));
+  h += sec("Accounts", accountsHtml(), { note: "Each account has its own Instagram sign-in, kept in its own folder on this PC. Switching accounts restarts Treogram." });
+  h += sec("Instagram",
+    row({ path: "hide_ig_nav", label: "Hide Instagram's menu", desc: "Treogram's sidebar replaces Instagram's left menu. Turn this off to get Instagram's Search, Notifications and Create back.", ctl: toggle("hide_ig_nav", "Hide Instagram's menu"), s: "navigation nav left menu" }));
+  return h;
+}
+function accountsHtml() {
+  const others = (S.profiles || []).filter((p) => p.id !== "default");
+  const profiles = [{ id: "default", name: "Main account" }, ...others];
+  const active = S.activeProfile || cfg().active_profile || "default";
+  let h = "";
+  for (const p of profiles) {
+    const isActive = p.id === active;
+    const editing = ui.renameProfile === p.id;
+    h += `<div class="li" data-s="${esc("account profile " + p.name)}">
+      <span class="av" aria-hidden="true">${esc(initials(p.name))}</span>
+      <div class="grow">${editing
+        ? `<div class="field"><input class="inp" data-keep data-autofocus data-fk="renameProfile" value="${esc(p.name)}" maxlength="40" aria-label="New name for ${esc(p.name)}" data-enter="saveRename" data-escape="cancelRename" data-id="${esc(p.id)}"></div>`
+        : `<div class="t">${esc(p.name)}</div><div class="s">${p.id === "default" ? "The account Treogram started with" : "Separate sign-in"}</div>`}</div>
+      <div class="acts">${editing
+        ? btn("Save", "saveRename", { cls: "sm primary", attrs: `data-id="${esc(p.id)}"` }) + btn("Cancel", "cancelRename", { cls: "sm ghost" })
+        : (isActive ? '<span class="badge accent">In use</span>' : btn("Switch", "switchProfile", { cls: "sm", attrs: `data-id="${esc(p.id)}" data-name="${esc(p.name)}"` })) +
+          (p.id !== "default" ? iconBtn(I.edit(), "renameProfile", "Rename " + p.name, `data-id="${esc(p.id)}"`) : "") +
+          (p.id !== "default" && !isActive ? iconBtn(I.trash(), "removeProfile", "Remove " + p.name, `data-id="${esc(p.id)}" data-name="${esc(p.name)}"`) : "")}</div></div>`;
+  }
+  const full = others.length >= 10;
+  h += `<div class="addform" data-s="add account profile new sign in">
+    <input class="inp" data-keep data-fk="addProfile" placeholder="${full ? "Up to 10 accounts" : "Name for another account"}" maxlength="40" aria-label="New account name" data-enter="addProfile"${full ? " disabled" : ""}>
+    ${btn("Add account", "addProfile", { icon: I.plus(), disabled: full })}</div>`;
+  return h;
+}
+
+// ═════════════════════════════ Appearance ═════════════════════════════
+function optCard(path, v, inner, label) {
+  const on = same(getPath(path), v);
+  return `<button class="opt" role="radio" aria-checked="${on}" aria-label="${esc(label)}" data-act="seg" data-path="${esc(path)}" data-v="${esc(JSON.stringify(v))}" data-fk="opt:${esc(path)}:${esc(String(v))}"><span class="on">${I.check(10)}</span>${inner}</button>`;
+}
+function catAppearance() {
+  const c = cfg();
+  const dens = [["compact", "Compact", "More on screen", 3, 7], ["comfortable", "Comfortable", "Balanced (default)", 6, 5], ["spacious", "Spacious", "Easier to scan", 10, 4]];
+  let h = sec("Text & spacing",
+    row({ cls: "stack", path: "density", label: "Density", desc: "How much room rows and lists get, in Treogram and its sidebar.", s: "compact comfortable spacious padding",
+      ctl: `<div class="cards" role="radiogroup" aria-label="Density">${dens.map(([v, l, d, gap, n]) => optCard("density", v,
+        `<div class="dens" style="gap:${gap}px" aria-hidden="true">${"<i></i>".repeat(n)}</div><div><div class="ot">${l}</div><div class="od">${d}</div></div>`, l)).join("")}</div>` }) +
+    row({ cls: "stack", path: "font", label: "Font", desc: "The typeface of Treogram's own interface.", s: "typeface " + FONTS.map((f) => f[1]).join(" "),
+      ctl: `<div class="cards" role="radiogroup" aria-label="Font">${FONTS.map(([v, l, stack]) => optCard("font", v,
+        `<div class="fontprev" style="font-family:${esc(stack)}" aria-hidden="true">Aa Treogram</div><div class="ot">${esc(l)}</div>`, l)).join("")}</div>` }) +
+    row({ path: "font_everywhere", label: "Use this font on Instagram too", desc: "Applies your font to Instagram's pages as well.", ctl: toggle("font_everywhere", "Use this font on Instagram too"), s: "font everywhere" }) +
+    row({ path: "ui_scale", label: "Interface scale", desc: "Makes everything in Treogram bigger or smaller.", ctl: range("ui_scale", 80, 150, 5, fmtRange.pct, "Interface scale", { unit: "pct" }), s: "zoom size bigger smaller" }) +
+    row({ path: "radius", label: "Corner radius", desc: "Square or softly rounded corners on buttons, cards and fields.", ctl: range("radius", 0, 14, 1, fmtRange.px, "Corner radius", { unit: "px" }), s: "rounded corners shape" }));
+
+  h += sec("Sidebar",
+    row({ path: "sidebar_side", label: "Side", desc: "Which side of the window the sidebar sits on.", ctl: seg("sidebar_side", [["left", "Left"], ["right", "Right"]], "Sidebar side"), s: "position" }) +
+    row({ path: "sidebar_mode", label: "Style", desc: "Compact shows only icons and pictures, to give Instagram more room.", ctl: seg("sidebar_mode", [["expanded", "Expanded"], ["compact", "Compact"]], "Sidebar style"), s: "icons rail" }) +
+    row({ path: "sidebar_width", label: "Width", desc: "Drag the inside edge of the expanded sidebar. Double-click to reset.", ctl: range("sidebar_width", 280, 560, 1, fmtRange.px, "Sidebar width", { unit: "px" }), s: "size resize" }) +
+    row({ path:"sidebar_notes", label:"Show Notes above chats", ctl:toggle("sidebar_notes","Show Notes above chats") }) +
+    row({ path:"sidebar_tools", label:"Show Tune feed while browsing", desc:"You can always find it in Tools.", ctl:toggle("sidebar_tools","Show Tune feed") }) +
+    row({ path:"sidebar_filter", label:"Keep the chat filter visible", desc:"Otherwise, select the magnifier beside Chats.", ctl:toggle("sidebar_filter","Keep the chat filter visible") }));
+
+  const tb = c.titlebar || "theme";
+  h += sec("Window",
+    row({ path: "titlebar", label: "Title bar colour", desc: tb === "theme" ? "Matches your theme." : tb === "system" ? "Uses Windows' own colours." : "A colour of your choice.", s: "titlebar caption colour color",
+      ctl: (tb === "custom" ? colorCtl("titlebar_color", "Title bar colour") : "") + seg("titlebar", [["theme", "Theme"], ["system", "Windows"], ["custom", "Custom"]], "Title bar colour") }) +
+    iconRow());
+  h += chatBgSection();
+  return h;
+}
+function defaultIconSvg() {
+  const id = "tgi" + ++uid;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".25" stop-color="#fa7e1e"/><stop offset=".5" stop-color="#d62976"/><stop offset=".75" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#${id})"/><circle cx="32" cy="30" r="16.5" fill="none" stroke="#fff" stroke-width="5.4"/><path fill="#fff" d="M17.3 38.4 25.6 46.1 12.2 53.1z"/><path fill="#fff" d="M24.6 22.7h14.8v3.9H24.6z"/><path fill="#fff" d="M30.1 22.7h3.8v15.7h-3.8z"/></svg>`;
+}
+function iconRow() {
+  const custom = cfg().app_icon === "custom";
+  const src = S.iconPreview;
+  const prev = custom ? (src ? `<img src="${esc(src)}" alt="Your icon">` : `<span style="color:var(--sub)" title="Your own icon">${I.image(24)}</span>`) : defaultIconSvg();
+  return row({ label: "App icon", desc: custom ? "Using your own picture on the taskbar, in Alt+Tab and in alerts." : "Shown on the taskbar, in Alt+Tab and in alerts. Pick a square PNG or ICO.", s: "icon logo taskbar picture",
+    ctl: `<span class="iconprev">${prev}</span>${btn(ui.iconBusy ? "Reading…" : "Choose PNG or ICO…", "pickIcon", { icon: ui.iconBusy ? I.spinner(15) : I.upload(), disabled: ui.iconBusy })}${custom ? btn("Use default", "resetIcon", { cls: "ghost" }) : ""}` });
+}
+function chatBgSection() {
+  const bg = Object.assign({ kind: "none", value: "", dim: 30 }, cfg().chat_bg || {});
+  const img = S.chatBgPreview || "";
+  let prevStyle = "", cls = "chatprev";
+  if (bg.kind === "color" && HEX_RE.test(bg.value)) prevStyle = `background-color:${bg.value}`;
+  if (bg.kind === "pattern") cls += " pat-" + (PATTERNS.some((p) => p[0] === bg.value) ? bg.value : "dots");
+  if (bg.kind === "image" && img) prevStyle = `background-image:url('${esc(img)}')`;
+  const preview = `<span class="${cls}" style="${prevStyle}" aria-hidden="true"><span class="dimv" style="opacity:${bg.kind === "none" ? 0 : (bg.dim || 0) / 100}"></span><i class="a"></i><i class="b"></i><i class="c"></i></span>`;
+  let h = row({ path: "chat_bg", label: "Chat background", desc: "Shown behind the messages of every conversation.", s: "wallpaper chat background pattern picture image",
+    ctl: preview + `<div class="seg" role="radiogroup" aria-label="Chat background">${[["none", "None"], ["color", "Colour"], ["pattern", "Pattern"], ["image", "Picture"]].map(([v, l]) =>
+      `<button role="radio" aria-checked="${bg.kind === v}" data-act="chatKind" data-v="${v}" data-fk="chatKind:${v}">${l}</button>`).join("")}</div>` });
+  let extra = "";
+  if (bg.kind === "color") extra += row({ label: "Colour", desc: "A flat colour behind your messages.", ctl: colorCtl("chat_bg.value", "Chat background colour"), s: "chat background colour" });
+  if (bg.kind === "pattern") {
+    extra += row({ cls: "stack", label: "Pattern", desc: "Drawn in your theme's separator colour.", s: "chat background pattern dots grid diagonal waves paper",
+      ctl: `<div class="cards" role="radiogroup" aria-label="Pattern" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${PATTERNS.map(([v, l]) => optCard("chat_bg.value", v,
+        `<span class="pat pat-${v}" aria-hidden="true"></span><span class="ot">${l}</span>`, l)).join("")}</div>` });
+  }
+  if (bg.kind === "image") {
+    extra += row({ label: "Picture", desc: S.chatBgImage || img ? "Your picture is stored on this PC only." : "Pick a picture. Large ones are scaled down to 1920 pixels.", s: "chat background picture image photo",
+      ctl: btn(ui.chatBgBusy ? "Preparing…" : "Choose picture…", "pickChatBg", { icon: ui.chatBgBusy ? I.spinner(15) : I.image(15), disabled: ui.chatBgBusy }) });
+  }
+  if (bg.kind !== "none") extra += row({ path: "chat_bg.dim", label: "Dim", desc: "Blends the background toward your theme so text stays easy to read.", ctl: range("chat_bg.dim", 0, 80, 5, fmtRange.pct, "Background dim", { unit: "pct" }), s: "chat background dim darken readable" });
+  return sec("Chat background", h + extra);
+}
+
+// ═════════════════════════════ Themes ═════════════════════════════
+function paletteOf(id) {
+  const b = BUILTIN().find((t) => t.id === id);
+  if (b) return b.mode ? { name: b.name, mode: b.mode, colors: pickColors(b), ring: b.ring, builtin: true, auto: false } : { name: b.name, mode: "dark", colors: pickColors(IG_LOOK), ring: IG_LOOK.ring, builtin: true, auto: true };
+  const c = (cfg().custom_themes || []).find((t) => t.id === id);
+  if (c) return { name: c.name, mode: c.mode, colors: Object.assign({}, c.mode === "light" ? LIGHT_BASE : DARK_BASE, c.colors), ring: (c.colors || {}).accent, builtin: false };
+  return null;
+}
+function pickColors(src) { const o = {}; for (const [k] of COLOR_KEYS) o[k] = normHex(src[k]) || DARK_BASE[k]; return o; }
+function mockHtml(p) {
+  const c = p.colors;
+  const vars = `--tb:${c.bg};--ts:${c.surface};--th:${c.hi};--tsep:${c.sep};--ta:${c.accent};--tbu:${c.bubble};--tr:${p.ring || c.accent};--tt:${c.text}`;
+  return `<div class="mock" style="${esc(vars)}" aria-hidden="true"><div class="m-side"><i class="m-logo"></i><i class="m-line t"></i><i class="m-line s"></i><i class="m-line"></i><i class="m-line s"></i></div>
+    <div class="m-main"><i class="m-b"></i><i class="m-b out"></i><i class="m-b s"></i></div></div>`;
+}
+function themeCard(id, p, isCustom) {
+  const on = (cfg().theme || "instagram") === id;
+  const mode = p.auto ? "auto" : p.mode === "light" ? "light" : "dark";
+  return `<div class="tc${on ? " on" : ""}" data-s="${esc("theme " + p.name + " " + mode)}">
+    <button class="apply" data-act="applyTheme" data-id="${esc(id)}" aria-pressed="${on}" aria-label="Use the ${esc(p.name)} theme" data-fk="theme:${esc(id)}">${mockHtml(p)}</button>
+    ${on ? `<span class="chk" aria-hidden="true">${I.check(11)}</span>` : ""}
+    <div class="tn"><span class="nm">${esc(p.name)} <small>${esc(mode)}</small></span>
+      ${isCustom ? iconBtn(I.edit(14), "editTheme", "Edit " + p.name, `data-id="${esc(id)}"`) + iconBtn(I.download(14), "exportTheme", "Export " + p.name, `data-id="${esc(id)}"`)
+        : iconBtn(I.copy(14), "editTheme", "Duplicate & edit " + p.name, `data-id="${esc(id)}"`)}</div></div>`;
+}
+function catThemes(inSearch) {
+  if (ui.editing && !inSearch) return themeEditor();
+  const builtins = BUILTIN().map((t) => themeCard(t.id, paletteOf(t.id), false)).join("");
+  const customs = (cfg().custom_themes || []).map((t) => themeCard(t.id, paletteOf(t.id), true)).join("");
+  let h = sec("Built-in", `<div class="tgrid">${builtins}</div>`, { bare: true, note: "“Instagram” keeps Instagram's own colours and follows its light or dark setting." });
+  h += sec("Your themes", customs ? `<div class="tgrid">${customs}</div>` : `<div class="group"><div class="empty" data-s="custom themes my own new">No themes of your own yet. Duplicate one above, or start a new one.</div></div>`,
+    { bare: true, aside: btn("New theme", "newTheme", { cls: "sm", icon: I.plus() }) + btn("Import…", "importTheme", { cls: "sm ghost", icon: I.upload(14) }) });
+  return h;
+}
+function newThemeId() { return "custom-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function startEditing(id, asCopy) {
+  const p = paletteOf(id) || { name: "My theme", mode: prefersDark() ? "dark" : "light", colors: Object.assign({}, prefersDark() ? DARK_BASE : LIGHT_BASE) };
+  ui.editing = {
+    id: asCopy ? null : id, from: p.name,
+    name: asCopy ? (p.auto ? "My theme" : ("My " + p.name).slice(0, 30)) : p.name,
+    mode: p.mode, colors: Object.assign({}, p.colors), dirty: !!asCopy,
+  };
+  cat = "themes";
+  if (query) setQuery("");
+  render({ enter: true });
+}
+function contrastChecks(c) {
+  return [
+    ["Text on background", c.text, c.bg], ["Text on surface", c.text, c.surface], ["Secondary text on background", c.sub, c.bg],
+    ["Text on their bubbles", c.text, c.bubble], ["Button text on accent", onColor(c.accent), c.accent],
+  ].map(([label, fg, bg]) => {
+    const r = contrast(fg, bg);
+    const ok = r >= 4.5;
+    return `<div class="cr ${ok ? "okc" : "bad"}"><span class="ic">${ok ? I.ok(15) : I.warn(15)}</span><span class="g">${esc(label)}</span><span class="v">${r.toFixed(1)}:1</span><span class="badge ${ok ? "ok" : "warn"}">${ok ? "Readable" : "Low"}</span></div>`;
+  }).join("");
+}
+function miniVars(c) {
+  return `--p-bg:${c.bg};--p-surface:${c.surface};--p-hi:${c.hi};--p-btn:${c.btn};--p-press:${c.press};--p-sep:${c.sep};--p-text:${c.text};--p-sub:${c.sub};--p-dim:${c.dim};--p-accent:${c.accent};--p-accent2:${c.accent2};--p-bubble:${c.bubble};--p-on:${onColor(c.accent)};--p-ring:${c.accent}`;
+}
+function miniPreview(c) {
+  return `<div class="mini" style="${esc(miniVars(c))}" aria-label="Preview of the theme" role="img">
+    <div class="ms"><div class="mlogo"><i></i>treogram</div><div class="msearch">Search</div>
+      <div class="mc on"><i></i><div><b>Sam Rivera</b><span>See you at 8?</span></div></div>
+      <div class="mc"><i></i><div><b>Design club</b><span>Ana: new poster is up</span></div></div>
+      <div class="mc"><i></i><div><b>Lee</b><span>Sent a reel</span></div></div>
+      <div class="mc"><i></i><div><b>Mom</b><span>Call me later</span></div></div></div>
+    <div class="mm"><div class="mh"><i></i>Sam Rivera<small>Active now</small></div>
+      <div class="mb"><span class="mt">Today 18:02</span><span class="bb">Are we still on for tonight?</span><span class="bb me">Yes! See you at 8?</span><span class="bb">Perfect, I'll bring the tickets</span></div>
+      <div class="mbtns"><span class="mbtn pr">Follow</span><span class="mbtn hv">Hover</span><span class="mbtn">Message</span><span class="mbtn ps">Pressed</span></div>
+      <div class="mcomp">Message…</div></div></div>`;
+}
+function themeEditor() {
+  const e = ui.editing;
+  const saved = !!e.id;
+  let h = `<header class="ph"><h1>${iconBtn(I.left(18), "leaveEditor", "Back to all themes")}Theme editor</h1>
+    <p>${saved ? `Editing “${esc(e.name)}”.` : `A new theme, starting from ${esc(e.from)}.`} Save applies it to Treogram and Instagram.</p></header>`;
+  let left = sec("Name & mode",
+    row({ label: "Name", ctl: `<input class="inp" style="width:220px" value="${esc(e.name)}" maxlength="30" aria-label="Theme name" data-keep data-fk="ed:name" data-act="edName">` }) +
+    row({ label: "Mode", desc: "Which way Instagram's own icons and pictures lean.", ctl: `<div class="seg" role="radiogroup" aria-label="Theme mode">${[["dark", "Dark"], ["light", "Light"]].map(([v, l]) =>
+      `<button role="radio" aria-checked="${e.mode === v}" data-act="edMode" data-v="${v}" data-fk="ed:mode:${v}">${l}</button>`).join("")}</div>` }));
+  left += sec("Colours", COLOR_KEYS.map(([k, label, desc]) => `<div class="crow">
+      <div><div class="rt">${esc(label)}</div><div class="rd">${esc(desc)}</div></div>
+      <input type="color" value="${e.colors[k]}" aria-label="${esc(label)}" data-act="edColor" data-k="${k}" data-fk="ed:c:${k}">
+      <input class="inp hex" value="${e.colors[k]}" maxlength="7" spellcheck="false" aria-label="${esc(label)} hex value" data-act="edHex" data-k="${k}" data-fk="ed:h:${k}"></div>`).join(""));
+  left += sec("Contrast", `<div class="blk"><div class="contrast" id="edContrast">${contrastChecks(e.colors)}</div></div>`, { note: "Text needs a contrast of at least 4.5:1 to be easy to read (WCAG AA)." });
+  left += `<div class="btns" style="margin-top:22px">${btn(saved ? "Save & apply" : "Save & apply", "saveTheme", { cls: "primary", icon: I.check(13) })}${btn("Cancel", "leaveEditor", { cls: "ghost" })}
+    <span style="flex:1"></span>${saved ? btn(e.dirty ? "Save & export…" : "Export…", "exportEdited", { cls: "ghost", icon: I.download(14) }) + btn("Delete", "deleteTheme", { cls: "danger", icon: I.trash(14), attrs: `data-id="${esc(e.id)}"` }) : ""}</div>`;
+  const right = `<div class="sl"><span>Preview</span>${e.dirty ? '<span class="badge warn">Unsaved</span>' : ""}</div>${miniPreview(e.colors)}<p class="note">The preview updates as you edit. Nothing changes elsewhere until you save.</p>`;
+  return h + `<div class="editor"><div>${left}</div><div class="pv" id="edPreview">${right}</div></div>`;
+}
+// Live editor update without a full render (keeps the colour picker open).
+function editorLive(k, v, from) {
+  const e = ui.editing;
+  if (!e) return;
+  e.colors[k] = v;
+  const firstDirty = !e.dirty;
+  e.dirty = true;
+  if (from !== "hex") { const hx = $(`[data-act="edHex"][data-k="${k}"]`); if (hx) { hx.value = v; hx.classList.remove("bad"); } }
+  if (from !== "color") { const cl = $(`[data-act="edColor"][data-k="${k}"]`); if (cl) cl.value = v; }
+  const mini = $(".mini");
+  if (mini) mini.setAttribute("style", miniVars(e.colors));
+  const cr = $("#edContrast");
+  if (cr) cr.innerHTML = contrastChecks(e.colors);
+  if (firstDirty) { const sl = $("#edPreview .sl"); if (sl && !$(".badge", sl)) sl.insertAdjacentHTML("beforeend", '<span class="badge warn">Unsaved</span>'); }
+}
+function saveEditedTheme() {
+  const e = ui.editing;
+  const theme = { id: e.id || newThemeId(), name: (e.name || "").trim().slice(0, 30) || "My theme", mode: e.mode, colors: Object.assign({}, e.colors) };
+  act("saveTheme", { theme });
+  e.id = theme.id; e.dirty = false;
+}
+function leaveEditor() {
+  if (ui.editing && ui.editing.dirty) {
+    return confirmBox({ title: "Discard changes?", body: "Your changes to this theme haven't been saved.", ok: "Discard", danger: true })
+      .then((yes) => { if (yes) { ui.editing = null; render({ enter: true }); } });
+  }
+  ui.editing = null;
+  render({ enter: true });
+}
+
+// ═════════════════════════════ Sounds ═════════════════════════════
+function soundOptions(kind) {
+  const snd = S.sounds || {};
+  const custom = (snd.custom || cfg().custom_sounds || []).map((c) => [c.id, c.name]);
+  const customIds = new Set(custom.map(([id]) => id));
+  const builtins = ((kind === "call" ? snd.call : snd.message) || []).filter(([id]) => !customIds.has(id));
+  const groups = [{ items: builtins }];
+  if (custom.length) groups.push({ label: "Your sounds", items: custom });
+  return groups;
+}
+function soundRow(path, label, desc, kind) {
+  const v = getPath(path);
+  return row({ path, label, desc, s: "sound tone " + kind,
+    ctl: select(path, soundOptions(kind.startsWith("call") ? "call" : "message"), label + " sound") + (v && v !== "none"
+      ? `<button class="btn icon" data-act="previewSound" data-path="${path}" title="Play" aria-label="Play the ${esc(label)} sound">${I.play()}</button>`
+      : `<span class="btn icon ghost" aria-hidden="true" style="visibility:hidden"></span>`) });
+}
+function catSounds() {
+  let h = sec("Alert sounds",
+    soundRow("sound_message", "Texts", "Everyone else's messages.", "message text") +
+    soundRow("sound_priority", "Hearted texts", "Messages from people you've hearted.", "message hearted priority") +
+    soundRow("sound_call", "Calls", "Rings until you answer or they hang up.", "call ring") +
+    soundRow("sound_missed", "Missed calls", "When a call ends before you answer.", "missed call"));
+  const custom = (S.sounds && S.sounds.custom) || cfg().custom_sounds || [];
+  const used = (id) => [["sound_message", "Texts"], ["sound_priority", "Hearted texts"], ["sound_call", "Calls"], ["sound_missed", "Missed calls"]].filter(([k]) => cfg()[k] === id).map(([, l]) => l);
+  let list = custom.map((c) => {
+    const u = used(c.id);
+    return `<div class="li" data-s="${esc("custom sound " + c.name)}"><span class="av" aria-hidden="true">${svg(P.sounds, 15)}</span>
+      <div class="grow"><div class="t">${esc(c.name)}</div><div class="s">${u.length ? "Used for " + esc(u.join(", ")) : "Not in use"}</div></div>
+      <div class="acts"><button class="btn icon sm" data-act="playCustom" data-id="${esc(c.id)}" title="Play" aria-label="Play ${esc(c.name)}">${I.play(13)}</button>
+      ${iconBtn(I.trash(), "deleteSound", "Delete " + c.name, `data-id="${esc(c.id)}" data-name="${esc(c.name)}"`)}</div></div>`;
+  }).join("");
+  if (!list) list = `<div class="empty" data-s="custom sounds import">No sounds of your own yet.</div>`;
+  const full = custom.length >= 40;
+  list += `<div class="addform" data-s="import sound mp3 wav ogg custom"><div class="grow" style="flex:1;min-width:180px"><div class="rt">Import a sound</div><div class="rd">MP3, WAV or OGG. Kept up to 20 seconds and converted on this PC.</div></div>
+    ${btn(ui.soundBusy ? "Converting…" : full ? "Up to 40 sounds" : "Import sound…", "importSound", { icon: ui.soundBusy ? I.spinner(15) : I.upload(), disabled: ui.soundBusy || full })}</div>`;
+  if (ui.soundNote) list += `<div class="blk" data-s="import sound"><div class="banner ${ui.soundNote.kind}">${ui.soundNote.kind === "danger" ? I.err() : I.info()}<div class="grow">${esc(ui.soundNote.text)}</div></div></div>`;
+  h += sec("Your sounds", list);
+  return h;
+}
+// Decode any audio the browser understands, make it a short mono 44.1 kHz 16-bit WAV.
+async function convertSound(file) {
+  const RATE = 44100, MAX = 20, FADE = 0.03;
+  const buf = await file.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  let audio;
+  try { audio = await ctx.decodeAudioData(buf); }
+  catch (_) { throw new Error("That file couldn't be read as audio. Try an MP3, WAV or OGG."); }
+  finally { try { ctx.close(); } catch (_) {} }
+  if (!audio || audio.duration < 0.05) throw new Error("That sound is too short.");
+  const seconds = Math.min(audio.duration, MAX);
+  const frames = Math.max(1, Math.round(seconds * RATE));
+  // Downmix by hand (equal weight per channel), then let the offline context resample.
+  const length = Math.min(audio.length, Math.ceil(seconds * audio.sampleRate));
+  const mono = new AudioBuffer({ length, numberOfChannels: 1, sampleRate: audio.sampleRate });
+  const out = mono.getChannelData(0);
+  for (let ch = 0; ch < audio.numberOfChannels; ch++) {
+    const d = audio.getChannelData(ch);
+    for (let i = 0; i < length; i++) out[i] += d[i] / audio.numberOfChannels;
+  }
+  const off = new OfflineAudioContext(1, frames, RATE);
+  const src = off.createBufferSource();
+  src.buffer = mono;
+  src.connect(off.destination);
+  src.start(0);
+  const rendered = await off.startRendering();
+  const data = rendered.getChannelData(0);
+  const fade = Math.min(data.length, Math.round(FADE * RATE));
+  for (let i = 0; i < fade; i++) data[data.length - fade + i] *= 1 - (i + 1) / fade;
+  return { b64: toBase64(encodeWav(data, RATE)), trimmed: audio.duration > MAX + 0.01, seconds };
+}
+function encodeWav(samples, rate) {
+  const n = samples.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = clamp(samples[i], -1, 1); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return new Uint8Array(buf);
+}
+function toBase64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function importSoundFile(file) {
+  if (!/\.(mp3|wav|ogg)$/i.test(file.name)) { ui.soundNote = { kind: "danger", text: "Choose an MP3, WAV or OGG file." }; return render(); }
+  if (file.size > 50 * 1024 * 1024) { ui.soundNote = { kind: "danger", text: "That file is too big (over 50 MB). Pick a shorter sound." }; return render(); }
+  ui.soundBusy = true; ui.soundNote = ""; render();
+  try {
+    const r = await convertSound(file);
+    const name = file.name.replace(/\.[^.]+$/, "").trim().slice(0, 40) || "My sound";
+    act("importSound", { name, wav: r.b64 });
+    ui.soundNote = r.trimmed ? { kind: "warn", text: `“${name}” is longer than 20 seconds, so only the first 20 seconds were kept.` } : "";
+  } catch (e) {
+    ui.soundNote = { kind: "danger", text: e.message || "That sound couldn't be imported." };
+    toast("Couldn't import that sound", "error");
+  } finally {
+    ui.soundBusy = false;
+    render();
+  }
+}
+
+// ═════════════════════════════ Notifications ═════════════════════════════
+function tagList(key, o) {
+  const list = cfg()[key] || [];
+  const extra = o.extra || "";
+  const tags = list.map((t, i) => `<span class="tag">${o.heart ? `<span class="hrt">${I.heart(11)}</span>` : ""}<span>${esc(t)}</span><button data-act="tagRemove" data-key="${key}" data-i="${i}" title="Remove" aria-label="Remove ${esc(t)}">${I.x(12)}</button></span>`).join("");
+  return `<div class="blk" data-s="${esc(o.s + " " + list.join(" "))}">
+    <div class="tags">${tags || extra ? tags + extra : `<span class="none">${esc(o.empty)}</span>`}</div>
+    <div class="field" style="margin-top:10px"><input class="inp" data-keep data-fk="tag:${key}" placeholder="${esc(o.placeholder)}" maxlength="${o.max || 60}" aria-label="${esc(o.placeholder)}" data-enter="tagAdd" data-key="${key}">
+    ${btn("Add", "tagAdd", { icon: I.plus(), attrs: `data-key="${key}"` })}</div></div>`;
+}
+function catNotifications() {
+  const c = cfg();
+  const quietDefault = defOf("quiet");
+  const q = Object.assign({}, quietDefault, c.quiet || {});
+  const modes = [
+    ["all", "Everyone", "Anyone can reach you.", P.notifications],
+    ["priority", "Hearts only", "Only people you've hearted get through.", '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>'],
+    ["mute", "Do not disturb", "All alerts are paused.", '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'],
+  ];
+  let h = sec("Who can reach you", row({ cls: "stack", path: "mode", label: "Alerts from", desc: "You can also switch this from the sidebar or the tray icon.", s: "mode everyone hearts only do not disturb dnd mute",
+    ctl: `<div class="cards" role="radiogroup" aria-label="Who can reach you">${modes.map(([v, l, d, ic]) => optCard("mode", v, `${svg(ic, 18)}<div><div class="ot">${l}</div><div class="od">${d}</div></div>`, l)).join("")}</div>` }));
+  h += sec("Alerts",
+    row({ path: "notify_messages", label: "Texts", desc: "A pop-up when someone messages you.", ctl: toggle("notify_messages", "Text alerts"), s: "messages popup" }) +
+    row({ path: "notify_calls", label: "Calls", desc: "Rings until you answer or they hang up.", ctl: toggle("notify_calls", "Call alerts"), s: "ring" }) +
+    row({ path: "notify_missed", label: "Missed calls", desc: "Tells you about calls you didn't pick up.", ctl: toggle("notify_missed", "Missed call alerts") }) +
+    row({ path: "notify_typing", label: "Typing", desc: "A quiet heads-up when someone starts typing to you.", ctl: toggle("notify_typing", "Typing alerts") }) +
+    row({ path: "show_previews", label: "Show message text in alerts", desc: "Turn off to hide message text in pop-ups and notification history.", ctl: toggle("show_previews", "Show message text"), s: "preview private privacy" }) +
+    row({ path: "alert_history", label: "Notification history", desc: "Keep the latest 50 alerts in memory until you quit. Turning this off clears them.", ctl: toggle("alert_history","Notification history"), s: "activity alerts privacy" }) +
+    row({ path: "card_seconds", label: "Pop-up duration", desc: "How long a text stays on screen. Hearted texts stay until you dismiss them.", ctl: range("card_seconds", 3, 30, 1, fmtRange.s, "Pop-up duration", { unit: "s" }), s: "seconds time card" }));
+  const crosses = q.start > q.end;
+  const span = q.start === q.end ? "Start and end are the same, so quiet hours never begin." : `Quiet from <b>${clock(q.start)}</b> to <b>${clock(q.end)}</b>${crosses ? " the next morning" : ""}.`;
+  h += sec("Quiet hours",
+    row({ path: "quiet.enabled", label: "Quiet hours", desc: q.enabled ? span : "Silence alerts every day at the same time.", ctl: toggle("quiet.enabled", "Quiet hours"), s: "schedule night sleep" }) +
+    row({ label: "Hours", desc: "Uses this PC's clock.", s: "quiet hours start end time from to",
+      ctl: (q.start !== quietDefault.start || q.end !== quietDefault.end ? `<button class="reset" data-act="resetQuietTimes" title="Restore the default quiet hours">${I.reset()}Reset</button>` : "") +
+        `<label class="field" style="gap:6px"><span class="rd" style="margin:0">From</span><input type="time" class="inp" value="${minToTime(q.start)}" data-act="quietTime" data-which="start" data-fk="quiet:start" aria-label="Quiet hours start"></label>
+         <label class="field" style="gap:6px"><span class="rd" style="margin:0">to</span><input type="time" class="inp" value="${minToTime(q.end)}" data-act="quietTime" data-which="end" data-fk="quiet:end" aria-label="Quiet hours end"></label>`,
+      style: q.enabled ? "" : "opacity:.6" }) +
+    row({ path: "quiet.allow_priority", label: "Let hearted people through", desc: "Texts from people you've hearted still alert you.", ctl: toggle("quiet.allow_priority", "Let hearted people through"), s: "quiet priority", style: q.enabled ? "" : "opacity:.6" }) +
+    row({ path: "quiet.allow_calls", label: "Let calls ring", desc: "Calls still ring during quiet hours.", ctl: toggle("quiet.allow_calls", "Let calls ring"), s: "quiet", style: q.enabled ? "" : "opacity:.6" }));
+
+  const heartedPins = (c.pins || []).filter((p) => p.priority);
+  const pinTags = heartedPins.map((p) => `<span class="tag" title="Hearted in your sidebar"><span class="hrt">${I.heart(11)}</span><span>${esc(p.name)}</span><button data-act="unheartPin" data-id="${esc(p.id)}" title="Un-heart" aria-label="Un-heart ${esc(p.name)}">${I.x(12)}</button></span>`).join("");
+  h += sec("Hearted people", tagList("priority", { heart: true, s: "hearted priority people favourites " + heartedPins.map((p) => p.name).join(" "), placeholder: "Add a name exactly as Instagram shows it", empty: "Nobody yet. Heart someone from the sidebar, or add a name here.", extra: pinTags }),
+    { aside: '<span class="reset" style="cursor:default">' + plural((c.priority || []).length + heartedPins.length, "person", "people") + "</span>", note: "Hearted people get their own sound, stay on screen until dismissed, and get through in Hearts only mode." });
+  h += sec("Muted chats", tagList("muted_chats", { s: "muted chats mute conversations silence", placeholder: "Chat name, as Instagram shows it", empty: "No muted chats.", max: 80 }), { note: "Muted chats never alert. Their messages still arrive in Instagram." });
+  h += sec("Muted words", tagList("mute_keywords", { s: "muted keywords words filter", placeholder: "A word or phrase", empty: "No muted words.", max: 40 }), { note: "Messages containing any of these never alert. Not case-sensitive." });
+  h += sec("Try it", row({ label: "Test alerts", desc: "See and hear what an alert looks like right now.", s: "test notification try preview",
+    ctl: btn("Test text", "test", { attrs: 'data-kind="message"' }) + btn("Test call", "test", { attrs: 'data-kind="call"' }) }));
+  return h;
+}
+
+// ═════════════════════════════ Messaging ═════════════════════════════
+const menuLabel = (id) => ((S.menuItems || []).find((m) => m[0] === id) || [id, id])[1];
+function menuOrder() {
+  const all = (S.menuItems || []).map((m) => m[0]);
+  const on = (cfg().menu_items || []).filter((id) => all.includes(id));
+  return on.concat(all.filter((id) => !on.includes(id)));
+}
+// Only the Settings webview can start these requests. This state lives until the window closes.
+const tasks = {
+  curate: ["Feed", "More street photography, fewer car reviews, hide spoilers", "Suggest topics"],
+  note: ["Note", "A short note about finishing my sketchbook", "Draft note"],
+  caption: ["Caption", "Describe a photo or paste a caption to rewrite", "Draft caption"],
+};
+const agent = {task:"curate", model:"", models:[], prompts:{}, drafts:{}, busy:"", error:"", meta:null, topics:null};
+function catAgents(searching) {
+  const tune = row({label:"For You", desc:"Use Super Like for more similar posts and Super Dislike for fewer. Block accounts or topics to hide them in Treogram.", s:"filters hide block words posts local", ctl:btn("Tune feed","openFeed")});
+  let h = sec("Feed controls", tune);
+  if (searching) return h + sec("AI tools & Meta", row({label:"Draft a note, write captions or find topics",desc:"Use a local Ollama model or load posts with the Instagram API.",s:"agents",ctl:btn("Open tools","goCat",{attrs:'data-cat="agents"'})}));
+  const busy = !!agent.busy, task = agent.task;
+  const opts = Object.keys(tasks).map(k => `<button data-act="agentTask" data-id="${k}" data-fk="task:${k}" role="radio" aria-checked="${k===task}" ${busy ? "disabled" : ""}>${tasks[k][0]}</button>`).join("");
+  const models = agent.models.map(m => `<option ${agent.model===m?"selected":""}>${esc(m)}</option>`).join("");
+  const draft = agent.drafts[task];
+  const pending = agent.busy === "models" ? "Finding models…" : agent.busy === "meta" ? "Loading posts…" : "Writing…";
+  const status = (area) => agent.busy === area ? `<div class="rd" role="status">${pending}</div>` :
+    agent.error && agent.error.area === area ? `<div class="rd" role="alert">${esc(agent.error.message)}</div>` : "";
+  const result = task === "curate" && agent.topics
+    ? `<div class="agent-preview">${[["more","More"],["less","Less"],["hide","Hide"]].filter(([k]) => agent.topics[k]?.length)
+      .map(([k,l]) => `<div class="agent-line"><b>${l}</b><span>${esc(agent.topics[k].join(" · "))}</span></div>`).join("")}
+      <div class="btns">${btn("Review in feed","agentReview",{cls:"primary",disabled:busy})}${btn("Discard","agentDiscard",{cls:"ghost",disabled:busy})}</div></div>`
+    : draft !== undefined ? `<div class="agent-preview"><textarea class="inp" aria-label="Edit draft" rows="3" data-fk="agentDraft" ${busy?"readonly":""} maxlength="${task === "note" ? 120 : 2200}">${esc(draft)}</textarea>
+        <div class="btns">${task === "note" ? btn("Review in Notes","agentNote",{cls:"primary",disabled:busy}) : ""}${btn("Copy","agentCopy")}${btn("Discard","agentDiscard",{cls:"ghost",disabled:busy})}</div></div>` : "";
+  h += sec("AI agents", `<div class="blk agent">
+    <div class="seg" role="radiogroup" aria-label="Choose an agent">${opts}</div>
+    <textarea class="inp" rows="3" maxlength="2400" data-fk="agentPrompt" aria-label="Instructions for ${tasks[task][0]}" placeholder="${esc(tasks[task][1])}">${esc(agent.prompts[task])}</textarea>
+    <div class="btns">
+      ${models ? `<select class="sel" aria-label="Ollama model" data-fk="agentModel" ${busy?"disabled":""}>${models}</select>` : ""}
+      ${btn(models ? "Refresh" : "Find models","agentModels",{disabled:busy,cls:models?"ghost":"primary"})}
+      ${!models ? btn("Set up Ollama","ollamaHelp",{cls:"ghost",icon:I.external(13)}) : ""}
+      ${models ? btn(tasks[task][2],"agentRun",{disabled:busy,cls:"primary"}) : ""}
+    </div>${status("models")}${status(task)}
+    <div class="rd">${models ? "Only the instructions above are sent to Ollama on this PC. Review every draft or feed change before using it." : "Start Ollama with an installed chat model on this PC. You can also tune your feed manually."}</div>
+    ${result}</div>`);
+  const account = agent.meta;
+  const posts = account ? `<div class="btns"><b>@${esc(account.username)}</b>
+    <span class="rd">${account.posts.length ? "Recent posts" : "No posts available"}</span>
+    ${btn("Clear","metaClear",{cls:"ghost sm"})}</div><div>${account.posts.map((p, i) =>
+      `<div class="agent-post"><div class="excerpt"><div>${esc(p.caption || "No caption")}</div><small class="rd">${esc(p.date)} · ${esc(({IMAGE:"Photo",VIDEO:"Video",CAROUSEL_ALBUM:"Album"})[p.kind] || "Post")}</small></div>
+        ${p.caption ? btn("Use caption","metaCaption",{attrs:`data-i="${i}"`,cls:"sm",disabled:busy}) : ""}
+        ${p.path ? btn("Open","metaOpen",{attrs:`data-i="${i}"`,cls:"sm"}) : ""}</div>`).join("")}</div>` : "";
+  return h + sec("Meta · Instagram API", `<div class="blk agent">
+    <div class="rd">Load up to 12 posts from a creator or business account. The token is used for this request only. Nothing is published.</div>
+    ${account ? posts : `<div class="field"><input type="password" autocomplete="off" spellcheck="false" maxlength="4096" class="inp" data-fk="metaToken" data-enter="metaLoad" placeholder="Instagram user access token" aria-label="Instagram user access token" ${busy?"disabled":""}>
+      ${btn("Load posts","metaLoad",{disabled:busy})}</div>
+      <details><summary>Which token do I need?</summary><p class="rd">Use an Instagram API with Instagram Login user token with instagram_business_basic permission from your Meta app dashboard. Keep it private. Never enter your Instagram password here.</p>${btn("Meta setup guide","metaHelp",{cls:"ghost sm",icon:I.external(13)})}</details>`}
+    ${status("meta")}</div>`);
+}
+
+function startAgent(op, fields = {}) {
+  if (!HAS_IPC) return toast("Open Treogram on Windows to use these tools.");
+  if (agent.busy) return;
+  agent.error = "";
+  agent.busy = op;
+  render({force:true});
+  send("integration", {op,...fields});
+}
+function agentResult(reply) {
+  if (!agent.busy || (reply.op && reply.op !== agent.busy)) return;
+  const op = agent.busy;
+  agent.busy = "";
+  if (reply.error) agent.error = {area:op, message:reply.error};
+  else if (op === "models") {
+    agent.models = reply.data;
+    if (!agent.models.includes(agent.model)) agent.model = agent.models[0] || "";
+  } else if (op === "meta") agent.meta = reply.data;
+  else if (op === "curate") agent.topics = reply.data;
+  else agent.drafts[op] = reply.data;
+  if (cat === "agents" && !query) render({force:true});
+}
+
+function catMessaging() {
+  const c = cfg();
+  let h = sec("Writing", row({ path: "drafts", label: "Save drafts", desc: "Unsent messages are kept per chat, even if you switch chats or restart.", ctl: toggle("drafts", "Save drafts"), s: "autosave draft composer" }));
+
+  const on = c.menu_items || [];
+  const order = menuOrder();
+  const items = order.map((id) => {
+    const checked = on.includes(id);
+    const idx = on.indexOf(id);
+    return `<div class="li" data-s="${esc("right-click menu item " + menuLabel(id))}"${checked ? ` draggable="true" data-list="menu" data-i="${idx}"` : ""}>
+      <span class="grip" aria-hidden="true" style="${checked ? "" : "visibility:hidden"}">${I.grip()}</span>
+      <button class="check" role="checkbox" aria-checked="${checked}" aria-label="${esc(menuLabel(id))}" data-act="menuToggle" data-id="${esc(id)}" data-fk="menu:${esc(id)}">${I.check(11)}</button>
+      <div class="grow"><div class="t">${esc(menuLabel(id))}</div></div>
+      <div class="acts">${checked ? iconBtn(I.up(), "menuMove", "Move up", `data-id="${esc(id)}" data-d="-1" data-fk="menuUp:${esc(id)}"${idx === 0 ? " disabled" : ""}`) +
+        iconBtn(I.down(), "menuMove", "Move down", `data-id="${esc(id)}" data-d="1" data-fk="menuDown:${esc(id)}"${idx === on.length - 1 ? " disabled" : ""}`) : ""}</div></div>`;
+  }).join("");
+  h += sec("Right-click menu",
+    row({ path: "custom_menu", label: "Treogram's right-click menu", desc: "Replaces the browser menu on Instagram's page. Hold <kbd>Shift</kbd> while right-clicking for the normal one.", ctl: toggle("custom_menu", "Treogram's right-click menu"), s: "context menu" }) +
+    `<div class="blk" data-s="right-click menu items order"><div class="rt" style="justify-content:space-between">Items, in order${resetBtn("menu_items", "menu items")}</div><div class="rd">Tick what you want; drag or use the arrows to reorder. Items only show where they apply.</div></div>` +
+    `<div style="border-top:1px solid var(--sep);${c.custom_menu ? "" : "opacity:.6"}">${items}</div>`);
+
+  const speeds = [[50, "0.5×"], [75, "0.75×"], [100, "1×"], [125, "1.25×"], [150, "1.5×"], [200, "2×"]];
+  h += sec("Videos",
+    row({ path: "video_controls", label: "Video controls", desc: "Seek, change speed or volume, loop and save available video. Use M to mute and F for full screen.", ctl: toggle("video_controls", "Video controls"), s: "player reels seek loop pip picture in picture download" }) +
+    row({ path: "video_speed", label: "Default speed", desc: "Speed new videos start at.", ctl: seg("video_speed", speeds, "Default video speed"), s: "playback rate" }));
+
+  const fk = keyFor("focus"), mk = keyFor("messagesOnly");
+  h += sec("Focus",
+    row({ path: "focus_mode", label: "Focus mode", desc: `Hides Reels and Explore: their links disappear and those pages are blocked. Messages, Home, profiles and search still work.${fk ? " Shortcut: " + kbdCombo(fk) : ""}`, ctl: toggle("focus_mode", "Focus mode"), s: "distraction reels explore block" }) +
+    row({ path: "messages_only", label: "Messages only", desc: `Treogram shows only your messages (and sign-in pages). Anything else takes you back to your inbox.${mk ? " Shortcut: " + kbdCombo(mk) : ""}`, ctl: toggle("messages_only", "Messages only"), s: "dm direct inbox only" }));
+
+  h += sec("Bookmarks", bookmarksHtml(), { note: `Bookmarks stay on this PC; Instagram never sees them.${keyFor("bookmark") ? " Press " + kbdCombo(keyFor("bookmark")) + " on any page to save it." : ""}` });
+  h += sec("Sidebar shortcuts", shortcutsHtml(), { note: "Find up to 20 shortcuts in Search or jump." });
+  return h;
+}
+function bookmarksHtml() {
+  const c = cfg();
+  const bms = c.bookmarks || [];
+  if (!bms.length) return `<div class="empty" data-s="bookmarks saved pages">No bookmarks yet.</div>`;
+  const names = [];
+  for (const n of c.collections || []) if (!names.includes(n)) names.push(n);
+  for (const b of bms) if (b.collection && !names.includes(b.collection)) names.push(b.collection);
+  if (bms.some((b) => !b.collection)) names.push("");
+  let h = "";
+  for (const name of names) {
+    const inCol = bms.filter((b) => (b.collection || "") === name);
+    const editing = ui.renameCollection === name && name;
+    h += `<div class="li" style="background:var(--elev)" data-s="${esc("bookmark collection " + name + " " + inCol.map((b) => b.title).join(" "))}">
+      <span style="color:var(--sub)">${I.folder()}</span>
+      <div class="grow">${editing
+        ? `<input class="inp" style="width:100%" data-keep data-autofocus data-fk="renameCol" value="${esc(name)}" maxlength="40" aria-label="New collection name" data-enter="saveCollection" data-escape="cancelCollection">`
+        : `<div class="t" style="font-weight:600">${esc(name || "Unfiled")}</div><div class="s">${plural(inCol.length, "bookmark")}</div>`}</div>
+      <div class="acts">${editing ? btn("Save", "saveCollection", { cls: "sm primary" }) + btn("Cancel", "cancelCollection", { cls: "sm ghost" })
+        : name ? iconBtn(I.edit(), "renameCollection", "Rename " + name, `data-name="${esc(name)}"`) : ""}</div></div>`;
+    for (const b of inCol) {
+      h += `<div class="li" style="padding-left:40px" data-s="${esc("bookmark " + b.title + " " + b.path + " " + name)}">
+        <div class="grow"><div class="t">${esc(b.title || b.path)}</div><div class="s"><span class="mono">${esc(b.path)}</span>${b.ts ? " · " + esc(dateStr(b.ts)) : ""}</div></div>
+        <div class="acts">${iconBtn(I.trash(), "deleteBookmark", "Delete " + (b.title || b.path), `data-id="${esc(b.id)}"`)}</div></div>`;
+    }
+  }
+  return h;
+}
+function shortcutsHtml() {
+  const list = cfg().shortcuts || [];
+  let h = list.map((s, i) => `<div class="li" draggable="true" data-list="shortcuts" data-i="${i}" data-s="${esc("sidebar shortcut " + s.label + " " + s.path)}">
+    <span class="grip" aria-hidden="true">${I.grip()}</span>
+    <div class="grow"><div class="t">${esc(s.label)}</div><div class="s mono">${esc(s.path)}</div></div>
+    <div class="acts">${iconBtn(I.up(), "scMove", "Move up", `data-i="${i}" data-d="-1" data-fk="scUp:${i}"${i === 0 ? " disabled" : ""}`)}${iconBtn(I.down(), "scMove", "Move down", `data-i="${i}" data-d="1" data-fk="scDown:${i}"${i === list.length - 1 ? " disabled" : ""}`)}${iconBtn(I.trash(), "scRemove", "Remove " + s.label, `data-i="${i}"`)}</div></div>`).join("");
+  if (!list.length) h = `<div class="empty" data-s="sidebar shortcuts">No shortcuts yet. Add any Instagram page, like your saved posts.</div>`;
+  const full = list.length >= 20;
+  h += `<div class="addform" data-s="add sidebar shortcut page link">
+    <input class="inp" style="flex:0 1 180px" data-keep data-fk="scLabel" placeholder="Label, e.g. Saved" maxlength="30" aria-label="Shortcut label" data-enter="scAdd"${full ? " disabled" : ""}>
+    <input class="inp mono" data-keep data-fk="scPath" placeholder="/your_name/saved/ or a full instagram.com link" maxlength="300" aria-label="Shortcut page" data-enter="scAdd"${full ? " disabled" : ""}>
+    ${btn("Add", "scAdd", { icon: I.plus(), disabled: full })}</div>`;
+  return h;
+}
+function toPath(input) {
+  let s = String(input || "").trim();
+  const m = /^(?:https?:\/\/)?(?:www\.)?instagram\.com(\/[^\s?#]*)?/i.exec(s);
+  if (m) s = m[1] || "/";
+  if (!s.startsWith("/")) s = "/" + s;
+  if (s.startsWith("//") || s.length >= 300 || /[\\\s\x00-\x1f]/.test(s)) return null;
+  return s;
+}
+
+// ═════════════════════════════ Privacy & Security ═════════════════════════════
+function catPrivacy() {
+  const items = [
+    [I.lock(18), "Treogram never sees your password", "You sign in on Instagram's own page, inside Treogram. Your sign-in stays in Instagram's cookies on this PC, like in a browser."],
+    [I.globe(18), "Network requests", "The embedded browser loads Instagram and the resources Instagram uses. Treogram checks GitHub Releases for updates, and it can contact Microsoft to install WebView2 if needed."],
+    [I.pc(18), "Your settings stay on this PC", "Settings, bookmarks, themes and sounds are files in your user folders, listed below. Nothing is synced or uploaded."],
+  ];
+  let h = sec("In plain words", `<div class="explain">${items.map(([ic, t, d]) => `<div class="li" data-s="${esc("privacy " + t + " " + d)}">${ic}<div class="grow"><div class="t" style="white-space:normal;font-weight:600">${esc(t)}</div><div class="rd" style="white-space:normal">${esc(d)}</div></div></div>`).join("")}</div>`);
+  const pv = S.privacy || [];
+  const total = pv.reduce((s, x) => s + (Number(x.bytes) || 0), 0);
+  h += sec("What's stored on this PC", pv.length
+    ? `<table class="tbl" data-s="storage data stored size folders ${esc(pv.map((x) => x.name).join(" "))}"><thead><tr><th>What</th><th class="r">Size</th></tr></thead><tbody>${pv.map((x) => `<tr>
+        <td><div style="font-weight:500">${esc(x.name)}</div>${x.note ? `<div class="rd">${esc(x.note)}</div>` : ""}<div class="path" title="${esc(x.path)}">${esc(x.path)}</div></td><td class="r">${esc(bytes(x.bytes))}</td></tr>`).join("")}
+        <tr><td style="font-weight:600">Total</td><td class="r" style="font-weight:600">${esc(bytes(total))}</td></tr></tbody></table>`
+    : `<div class="empty" data-s="storage data stored">Nothing measured yet.</div>`,
+    { aside: btn("Open data folder", "openFolder", { cls: "sm ghost", icon: I.folder(14), attrs: 'data-which="data"' }) + btn("Open settings folder", "openFolder", { cls: "sm ghost", icon: I.folder(14), attrs: 'data-which="config"' }) });
+  h += sec("Clean up",
+    row({ label: "Event log", desc: "The diagnostic record of notification events saved on this PC.", ctl: btn("Clear log", "clearLog"), s: "event log history activity" }) +
+    row({ label: "Drafts", desc: "Unsent messages Treogram saved for each chat.", ctl: btn("Clear drafts", "clearDrafts"), s: "drafts unsent" }));
+  h += sec("Backup",
+    row({ label: "Export a backup", desc: "Saves your preferences, themes, bookmarks, shortcuts and custom media to a file you choose.", ctl: btn("Export…", "exportBackup", { icon: I.download(14) }), s: "backup save export file" }) +
+    row({ label: "Restore from a backup", desc: "Replaces your current settings with the ones in a backup file.", ctl: btn("Import…", "importBackup", { icon: I.upload(14) }), s: "backup restore import file" }));
+  h += sec("Sign out",
+    row({ label: "Sign out and clear Instagram data", desc: "Signs this account out of Instagram and deletes its cookies, cache and site storage from this PC. Your Treogram settings stay.", ctl: btn("Sign out and clear…", "clearWebData", { cls: "danger" }), s: "sign out log out logout cookies cache delete clear web data" }));
+  return h;
+}
+
+// ═════════════════════════════ Accessibility ═════════════════════════════
+function catAccessibility() {
+  const mode = document.documentElement.dataset.mode || "dark";
+  const cards = Object.entries(CB).map(([v, o]) => {
+    const col = o.danger ? o : STATUS[mode];
+    const sw = `<div class="cbsw" aria-hidden="true"><span style="background:${col.danger}">${I.x(11)}</span><span style="background:${col.ok}">${I.check(10)}</span><span style="background:${col.warn}">${svg('<path d="M12 6v8M12 18h.01"/>', 11, 'stroke-width="2.6"')}</span></div>`;
+    return optCard("colorblind", v, `${sw}<div><div class="ot">${esc(o.label)}</div><div class="od">${esc(o.desc)}</div></div>`, o.label);
+  }).join("");
+  return sec("Vision",
+    row({ path: "high_contrast", label: "High contrast", desc: "Stronger separators and text in Treogram and on Instagram's page.", ctl: toggle("high_contrast", "High contrast"), s: "contrast visibility" }) +
+    row({ cls: "stack", path: "colorblind", label: "Colour-blind mode", desc: "Swaps the colours Treogram uses for errors, success and warnings for pairs that stay distinct. Icons always differ by shape too.", s: "color blind colour vision deuteranopia protanopia tritanopia",
+      ctl: `<div class="cards" role="radiogroup" aria-label="Colour-blind mode">${cards}</div>` }) +
+    row({ path: "underline_links", label: "Underline links", desc: "Makes links easy to spot without relying on colour.", ctl: toggle("underline_links", "Underline links"), s: "links" }) +
+    row({ path: "ui_scale", label: "Interface scale", desc: "Makes everything in Treogram bigger or smaller (same as in Appearance).", ctl: range("ui_scale", 80, 150, 5, fmtRange.pct, "Interface scale", { unit: "pct", fk: ":a11y" }), s: "zoom size text bigger" })) +
+    sec("Motion",
+      row({ path: "reduced_motion", label: "Reduce motion", desc: "Turns off animations and transitions everywhere in Treogram and on Instagram's page.", ctl: toggle("reduced_motion", "Reduce motion"), s: "animation transitions vestibular" }));
+}
+
+// ═════════════════════════════ Keyboard shortcuts ═════════════════════════════
+const RESERVED = { "Ctrl+C": "Copy", "Ctrl+V": "Paste", "Ctrl+X": "Cut", "Ctrl+A": "Select all", "Ctrl+Z": "Undo", "Ctrl+Y": "Redo", "Ctrl+F": "Find", "Ctrl+R": "Reload", F5: "Reload", "Ctrl+W": "Close", "Alt+F4": "Close the window", "Ctrl+P": "Print", "Ctrl+S": "Save" };
+const CODE_KEYS = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Backquote: "`" };
+const NAMED_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Tab", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Escape"];
+// Same normalisation as config::normalize_combo: Ctrl, Alt, Shift order; letters upper-case;
+// physical keys for letters/digits/punctuation so Shift doesn't change them.
+function comboFromEvent(e) {
+  const code = e.code || "";
+  let key = "";
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (/^Numpad[0-9]$/.test(code)) key = code.slice(6);
+  else if (CODE_KEYS[code]) key = CODE_KEYS[code];
+  else if (code === "Space" || e.key === " ") key = "Space";
+  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.key)) key = e.key;
+  else if (NAMED_KEYS.includes(e.key)) key = e.key;
+  else if (e.key && e.key.length === 1) key = e.key.toUpperCase();
+  if (!key || e.metaKey) return null;
+  if (!(e.ctrlKey || e.altKey || /^F\d+$/.test(key))) return null;
+  return (e.ctrlKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + key;
+}
+const defaultKey = (id) => ((S.actions || []).find((a) => a[0] === id) || [])[2] || "";
+const actionLabel = (id) => ((S.actions || []).find((a) => a[0] === id) || [id, id])[1];
+function assignKeys(changes) {
+  const keys = Object.assign({}, cfg().keys || {});
+  for (const [id, combo] of Object.entries(changes)) {
+    if (combo === defaultKey(id)) delete keys[id]; else keys[id] = combo;
+  }
+  ui.recording = null; ui.conflict = null; ui.recordHint = "";
+  setVal("keys", keys, { quiet: true });
+  render({ force: true });
+}
+function catShortcuts() {
+  const acts = S.actions || [];
+  const custom = Object.keys(cfg().keys || {}).length > 0;
+  const rows = acts.map(([id, label, def]) => {
+    const cur = keyFor(id);
+    const rec = ui.recording === id;
+    const cf = ui.conflict && ui.conflict.id === id ? ui.conflict : null;
+    const changed = cur !== def;
+    return `<div class="kb" data-s="${esc("shortcut " + label + " " + cur)}">
+      <div class="rl"><div class="rt">${esc(label)}</div>${changed ? `<div class="rd">Default: ${def ? kbdCombo(def) : "none"}</div>` : ""}</div>
+      ${changed ? `<button class="reset" data-act="resetKey" data-id="${esc(id)}" data-fk="kreset:${esc(id)}" title="Back to ${esc(def || "none")}" aria-label="Reset ${esc(label)} shortcut">${I.reset()}Reset</button>` : "<span></span>"}
+      <button class="kbtn${rec ? " rec" : ""}" data-act="recordKey" data-id="${esc(id)}" data-fk="key:${esc(id)}" aria-label="${esc(label)}: ${esc(cur || "not set")}. Press to change.">${rec ? "Press a shortcut…" : cur ? kbdCombo(cur) : '<span class="unb">Not set</span>'}</button>
+      ${rec ? `<div class="hint">${esc(ui.recordHint || "Hold Ctrl or Alt (Shift optional) and press a key, or press F1–F24. Esc cancels, Backspace removes the shortcut.")}</div>` : ""}
+      ${cf ? `<div class="warnline">${I.warn(15)}<span class="grow">${cf.other ? `${kbdCombo(cf.combo)} is already used by <b>${esc(actionLabel(cf.other))}</b>.` : `${kbdCombo(cf.combo)} is normally <b>${esc(cf.reserved)}</b>. Treogram's shortcut would replace it.`}</span>
+        ${cf.other ? btn("Swap", "keySwap", { cls: "sm", title: "Give " + actionLabel(cf.other) + " this action's current shortcut" }) + btn("Replace", "keyReplace", { cls: "sm ghost", title: "Remove it from " + actionLabel(cf.other) }) : btn("Use anyway", "keyReplace", { cls: "sm" })}
+        ${btn("Cancel", "keyCancel", { cls: "sm ghost" })}</div>` : ""}</div>`;
+  }).join("");
+  return sec("Shortcuts", rows, { aside: custom ? btn("Reset all", "resetAllKeys", { cls: "sm ghost", icon: I.reset() }) : "",
+    note: "Shortcuts work on Instagram's page and in Treogram's sidebar. Function-key shortcuts (no Ctrl or Alt) don't fire while you type in a text field." });
+}
+
+// ═════════════════════════════ Performance ═════════════════════════════
+let statsAt = 0;
+function catPerformance() {
+  const c = cfg();
+  const st = S.stats || {};
+  const gpuPending = typeof st.gpu === "boolean" && st.gpu !== !!c.gpu;
+  let h = sec("Graphics & background work",
+    row({ path: "gpu", label: "Hardware acceleration", desc: (gpuPending ? `<b>Restart Treogram to ${c.gpu ? "turn it on" : "turn it off"}.</b> ` : "") + "Uses your graphics card to draw pages and video. Turn it off if the window flickers or stays blank. Takes effect after a restart.",
+      ctl: toggle("gpu", "Hardware acceleration") + btn("Restart", "restart", { cls: gpuPending ? "sm primary" : "sm ghost", icon: I.refresh(13) }), s: "gpu graphics card acceleration restart" }) +
+    row({ path: "watcher", label: "Background message watcher", desc: "A second, hidden Instagram tab stays on your inbox, so texts and calls reach you while you're watching Reels or browsing. It costs memory (one more page in the table below). Turn it off to save memory: alerts then only come while the visible page is on your messages.", ctl: toggle("watcher", "Background message watcher"), s: "watcher hidden tab memory alerts" }) +
+    row({ path: "trim_when_hidden", label: "Trim memory when hidden", desc: "When Treogram is closed to the tray, ask the pages to give memory back to Windows.", ctl: toggle("trim_when_hidden", "Trim memory when hidden"), s: "memory tray ram" }));
+  const procs = (st.processes || []).slice().sort((a, b) => (b.mb || 0) - (a.mb || 0));
+  const max = Math.max(1, ...procs.map((p) => Number(p.mb) || 0));
+  const tile = (k, v, unit) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ""}</div></div>`;
+  const split = (v) => { const s = mb(v).split(" "); return [s[0], s[1]]; };
+  const [tv, tu] = split(st.total), [av, au] = split(st.app), [wv, wu] = split(st.webview);
+  h += sec("Right now",
+    `<div class="stats" data-s="memory stats usage ram cpu uptime processes">${tile("Total memory", tv, tu)}${tile("Treogram", av, au)}${tile("Web pages", wv, wu)}${tile("Running for", esc(duration(st.uptime)), "")}</div>` +
+    (procs.length ? `<table class="tbl" data-s="processes memory cpu pid"><thead><tr><th>Process</th><th class="r">PID</th><th class="r">Memory</th><th class="r">CPU</th></tr></thead><tbody>${procs.map((p) => `<tr>
+      <td><div>${esc(p.name)}</div><div class="bar" aria-hidden="true"><i style="width:${Math.round(((Number(p.mb) || 0) / max) * 100)}%"></i></div></td>
+      <td class="r" style="color:var(--sub)">${esc(p.pid)}</td><td class="r">${esc(mb(p.mb))}</td><td class="r">${esc((Number(p.cpu) || 0).toFixed(1))}%</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty" data-s="processes">No process details yet.</div>`),
+    { aside: `<span class="reset" style="cursor:default">${statsAt ? "Updated " + new Date(statsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""}</span>` + btn("Refresh", "refreshStats", { cls: "sm ghost", icon: I.refresh(13) }),
+      note: "Refreshes every 5 seconds while this page is open. CPU usage is measured per logical processor." });
+  return h;
+}
+setInterval(() => {
+  if (S && cat === "performance" && !query && document.visibilityState === "visible") act("refreshStats");
+}, 5000);
+
+// ═════════════════════════════ Updates ═════════════════════════════
+function progressPct(p) { return clamp(Math.round((Number(p) || 0) * 100), 0, 100); }
+function updateCard() {
+  const u = S.update || { state: "idle" };
+  const ver = esc(u.version || "");
+  const last = u.lastCheck ? `Last checked ${esc(ago(u.lastCheck))}.` : "Not checked yet.";
+  const check = btn("Check now", "checkUpdate", { icon: I.refresh(14) });
+  const again = btn("Try again", "checkUpdate", { icon: I.refresh(14) });
+  let ic = I.refresh(20), cls = "", t = "", s = "", acts = "", extra = "";
+  switch (u.state) {
+    case "checking": ic = I.spinner(20); cls = "accent"; t = "Checking for updates…"; s = "Asking GitHub for the latest release."; break;
+    case "upToDate": ic = I.ok(20); cls = "ok"; t = "Treogram is up to date"; s = `You have version ${esc(S.version)}. ${last}`; acts = check; break;
+    case "available": ic = I.download(20); cls = "accent"; t = `Version ${ver} is available`; s = `${u.published ? "Released " + esc(dateStr(u.published)) + ". " : ""}You have ${esc(S.version)}.`;
+      acts = btn("Install", "installUpdate", { cls: "primary", icon: I.download(14) }) + btn("Skip this version", "skipVersion", { cls: "ghost" }); break;
+    case "downloading": { const p = progressPct(u.progress); ic = I.download(20); cls = "accent"; t = `Downloading version ${ver}…`; s = `<span class="num">${p}%</span> · Checked against Treogram's signature before installing.`;
+      extra = `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="Download progress"><i style="width:${p}%"></i></div>`; break; }
+    case "ready": ic = I.ok(20); cls = "ok"; t = `Version ${ver} is ready`; s = "Restart Treogram to finish updating. It takes a few seconds."; acts = btn("Restart to update", "installUpdate", { cls: "primary", icon: I.refresh(14) }); break;
+    case "error": ic = I.err(20); cls = "danger"; t = "Couldn't update"; s = esc(u.error || "Something went wrong while talking to GitHub.") + " " + last; acts = again; break;
+    case "offline": ic = I.warn(20); cls = "warn"; t = "You're offline"; s = "Treogram will check again once you're connected."; acts = again; break;
+    case "rateLimited": ic = I.warn(20); cls = "warn"; t = "GitHub asked us to wait"; s = esc(u.error || "Too many update checks from this network right now."); acts = again; break;
+    case "disabled": ic = I.info(20); t = "This copy can't update itself"; s = esc(u.error || "For example a development build, or one installed by your organisation."); break;
+    default: t = "Updates"; s = last; acts = check;
+  }
+  return `<div class="upd" data-s="update check version install ${esc(u.state)}"><span class="big ${cls}">${ic}</span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div>${extra}</div><div class="btns">${acts}</div></div>`;
+}
+function catUpdates() {
+  const c = cfg(), u = S.update || {};
+  let h = sec(`Version ${S.version || ""}`, updateCard(), { aside: c.update_channel === "beta" ? '<span class="badge warn">Beta channel</span>' : '<span class="badge">Stable channel</span>' });
+  h += sec("Preferences",
+    row({ path: "auto_update", label: "Automatic updates", desc: "Check GitHub for new versions in the background and download them.", ctl: toggle("auto_update", "Automatic updates"), s: "auto background" }) +
+    row({ path: "install_on_quit", label: "Install when quitting", desc: "A downloaded update installs when you quit Treogram, instead of asking.", ctl: toggle("install_on_quit", "Install when quitting"), s: "quit exit" }) +
+    row({ path: "update_channel", label: "Channel", desc: c.update_channel === "beta" ? "Beta gets new features first. Expect the odd rough edge." : "Stable gets well-tested releases.", ctl: seg("update_channel", [["stable", "Stable"], ["beta", "Beta"]], "Update channel"), s: "beta stable channel prerelease" }) +
+    (c.skipped_version ? row({ label: `Skipped version ${c.skipped_version}`, desc: "Treogram won't offer this version again.", ctl: btn("Offer it again", "unskip", { cls: "sm" }), s: "skipped skip version" }) : "") +
+    (u.canRollback && u.previous ? row({ label: "Go back to the previous version", desc: `Something wrong with this one? Go back to version ${esc(u.previous)}. Treogram restarts.`, ctl: btn(`Roll back to ${u.previous}…`, "rollback", { cls: "sm" }), s: "rollback downgrade previous" }) : ""));
+  const notesTitle = u.notes ? `What's new in ${u.version || S.version}` : "Release notes";
+  h += sec(notesTitle, u.notes ? `<div class="notes md" data-s="release notes changelog what's new">${mdHtml(u.notes)}</div>` : `<div class="empty" data-s="release notes changelog">Release notes appear here when Treogram finds an update.</div>`,
+    { aside: btn("View all releases", "openReleases", { cls: "sm ghost", icon: I.external(13) }) });
+  return h;
+}
+// The markdown GitHub release notes use, reduced to headings, lists, emphasis, code and links (as text).
+function mdInline(t) {
+  let s = esc(t);
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (m, a) => (a ? `[picture: ${a}]` : ""));
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (m, txt, url) => `<span class="lnk">${txt}</span> <span class="url">(${url})</span>`);
+  s = s.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => `<b>${a || b}</b>`);
+  s = s.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<i>$2</i>").replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, "$1<i>$2</i>");
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[i]}</code>`);
+}
+function mdHtml(src) {
+  const lines = String(src || "").replace(/\r/g, "").split("\n");
+  let h = "", para = [], list = null, code = null;
+  const flushP = () => { if (para.length) { h += `<p>${mdInline(para.join(" "))}</p>`; para = []; } };
+  const flushL = () => { if (list) { h += `<${list.t}>${list.items.map((x) => `<li>${mdInline(x)}</li>`).join("")}</${list.t}>`; list = null; } };
+  for (const line of lines) {
+    if (code !== null) {
+      if (/^\s*```/.test(line)) { h += `<pre>${esc(code.join("\n"))}</pre>`; code = null; } else code.push(line);
+      continue;
+    }
+    if (/^\s*```/.test(line)) { flushP(); flushL(); code = []; continue; }
+    const hd = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (hd) { flushP(); flushL(); const lv = hd[1].length <= 2 ? 2 : hd[1].length === 3 ? 3 : 4; h += `<h${lv}>${mdInline(hd[2].replace(/\s*#+\s*$/, ""))}</h${lv}>`; continue; }
+    const ul = /^\s*[-*+]\s+(.*)$/.exec(line), ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    if (ul || ol) {
+      flushP();
+      const t = ul ? "ul" : "ol";
+      if (!list || list.t !== t) { flushL(); list = { t, items: [] }; }
+      list.items.push((ul || ol)[1]);
+      continue;
+    }
+    if (!line.trim()) { flushP(); flushL(); continue; }
+    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(line)) { flushP(); flushL(); continue; }
+    if (list && /^\s{2,}\S/.test(line)) { list.items[list.items.length - 1] += " " + line.trim(); continue; }
+    flushL();
+    para.push(line.trim().replace(/^>\s?/, ""));
+  }
+  if (code !== null) h += `<pre>${esc(code.join("\n"))}</pre>`;
+  flushP(); flushL();
+  return h;
+}
+
+// ═════════════════════════════ Advanced ═════════════════════════════
+function jsonHtml(v) {
+  const s = JSON.stringify(v, null, 2) || "";
+  const re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(s))) {
+    out += esc(s.slice(last, m.index));
+    if (m[1]) out += `<span class="${m[2] ? "j-k" : "j-s"}">${esc(m[1])}</span>${m[2] ? esc(m[2]) : ""}`;
+    else if (m[3]) out += `<span class="j-b">${m[3]}</span>`;
+    else if (m[4]) out += `<span class="j-z">null</span>`;
+    else out += `<span class="j-n">${m[5]}</span>`;
+    last = re.lastIndex;
+  }
+  return out + esc(s.slice(last));
+}
+function catAdvanced() {
+  let h = sec("Troubleshooting",
+    row({ label: "Logs", desc: "Diagnostic logs, useful when reporting a problem. They stay on this PC.", ctl: btn("Open logs folder", "openFolder", { icon: I.folder(14), attrs: 'data-which="logs"' }), s: "logs diagnostics debug folder" }) +
+    row({ label: "Restart Treogram", desc: "Closes and reopens Treogram. Your chats and settings stay.", ctl: btn("Restart", "restart", { icon: I.refresh(14) }), s: "restart reload relaunch" }) +
+    row({ label: "Restore all defaults", desc: "Puts every setting back the way it was when you first started Treogram.", ctl: btn("Restore defaults…", "resetAll", { cls: "danger" }), s: "reset defaults factory restore" }));
+  h += sec("Configuration", `<details class="raw" data-s="raw config json configuration file"${ui.rawOpen ? " open" : ""}><summary><span class="chev">${I.right(14)}</span><span style="flex:1">Raw configuration <span class="rd" style="display:inline">(read-only)</span></span>${btn("Copy", "copyConfig", { cls: "sm ghost", icon: I.copy(13) })}</summary><pre>${jsonHtml(cfg())}</pre></details>`,
+    { note: "This is what's saved in config.json. Change things with the controls in this window; edits to the file are checked when Treogram starts." });
+  return h;
+}
+
+// ═════════════════════════════ About ═════════════════════════════
+function catAbout(inSearch) {
+  if (inSearch) return "";
+  const p = S.platform || {}, c = cfg(), u = S.update || {};
+  const accountName = (S.activeProfile && S.activeProfile !== "default" ? ((S.profiles || []).find((x) => x.id === S.activeProfile) || {}).name : "") || "Main account";
+  let h = `<div class="group" style="margin-bottom:26px"><div class="about"><span class="logo">${I.logo(36)}</span><div style="flex:1;min-width:0">
+    <h2>Treogram</h2><p>Instagram messages as a Windows app.</p><p class="num" style="margin-top:4px">Version ${esc(S.version || "")} · ${c.update_channel === "beta" ? "Beta" : "Stable"} channel</p></div>
+    <div class="btns">${btn("Source on GitHub", "openRepo", { icon: I.external(13) })}${btn("Check for updates", "goCat", { cls: "ghost", attrs: 'data-cat="updates"' })}</div></div></div>`;
+  h += sec("This PC", `<div class="kv">
+    <div>Version</div><div>${esc(S.version || "")}</div><div>Update channel</div><div>${c.update_channel === "beta" ? "Beta" : "Stable"}</div>
+    <div>WebView2</div><div>${esc(p.webview2 || "Unknown")}</div><div>Windows</div><div>${esc(p.windows || "Unknown")}</div>
+    <div>Architecture</div><div>${esc(p.arch || "Unknown")}</div><div>Account</div><div>${esc(accountName)}</div>
+    <div>Source</div><div><button class="link" data-act="openRepo">${esc((S.repo || "https://github.com/treojan/Treogram").replace(/^https?:\/\//, ""))}</button></div></div>`);
+  const notesHere = u.notes && (!u.version || u.version === S.version || u.state === "upToDate");
+  h += sec(`Changes in ${S.version || "this version"}`, notesHere ? `<div class="notes md">${mdHtml(u.notes)}</div>`
+    : `<div class="empty">The notes for this version are on GitHub.</div>`, { aside: btn("All releases", "openReleases", { cls: "sm ghost", icon: I.external(13) }) });
+  h += sec("Credits", `<div class="blk md" style="font-size:13px">
+    <p><b>Treogram contributors</b>, who build and maintain it.</p>
+    <p>The <b>Bell</b> sound is “Pleasing Bell Sound Effect” by Spring Spring, released under CC0.</p>
+    <p>Built with Rust, <b>tao</b> and <b>wry</b>, on Microsoft Edge WebView2.</p></div>`,
+    { note: "Treogram is not affiliated with Instagram or Meta." });
+  return h;
+}
+
+// ═════════════════════════════ toasts & dialogs ═════════════════════════════
+function toast(text, kind) {
+  kind = ["ok", "error", "warn", "info"].includes(kind) ? kind : "info";
+  const box = $("#toasts");
+  const el = document.createElement("div");
+  el.className = "toast " + kind;
+  el.innerHTML = (kind === "ok" ? I.ok() : kind === "error" ? I.err() : kind === "warn" ? I.warn() : I.info()) + `<span>${esc(text)}</span>`;
+  box.appendChild(el);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 200); }, 3200);
+}
+let modal = null;
+function confirmBox(o) {
+  return new Promise((resolve) => {
+    closeModal(false);
+    modal = { resolve, back: document.activeElement, typed: o.typed || "" };
+    $("#modal").innerHTML = `<div class="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgB">
+      <h2 id="dlgT">${esc(o.title)}</h2><div class="db" id="dlgB">${o.body || ""}${o.typed ? `<input class="inp" id="dlgType" placeholder="Type ${esc(o.typed)}" aria-label="Type ${esc(o.typed)} to confirm" autocomplete="off" spellcheck="false">` : ""}</div>
+      <div class="df"><button class="btn ghost" data-act="modalCancel">${esc(o.cancel || "Cancel")}</button><button class="btn ${o.danger ? "danger solid" : "primary"}" data-act="modalOk" id="dlgOk"${o.typed ? " disabled" : ""}>${esc(o.ok || "OK")}</button></div></div></div>`;
+    const scrim = $("#modal .scrim");
+    scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) closeModal(false); });
+    ($("#dlgType") || (o.danger ? $('#modal [data-act="modalCancel"]') : $("#dlgOk"))).focus();
+  });
+}
+function closeModal(result) {
+  if (!modal) return;
+  const m = modal;
+  modal = null;
+  $("#modal").innerHTML = "";
+  if (m.back && document.contains(m.back)) m.back.focus({ preventScroll: true });
+  m.resolve(result);
+}
+const ask = (title, body, ok, danger, typed) => confirmBox({ title, body, ok, danger, typed });
+
+// ═════════════════════════════ files ═════════════════════════════
+function pickFile(id) { const el = $("#" + id); el.value = ""; el.click(); }
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("unreadable")); };
+    img.src = url;
+  });
+}
+async function importIcon(file) {
+  if (!/\.(png|ico)$/i.test(file.name)) return toast("Choose a PNG or ICO file.", "error");
+  if (file.size > 20 * 1024 * 1024) return toast("That picture is too big (over 20 MB).", "error");
+  ui.iconBusy = true; render();
+  try {
+    const img = await loadImage(file);
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    const g = cv.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    const k = Math.min(256 / img.naturalWidth, 256 / img.naturalHeight);
+    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+    g.drawImage(img, (256 - w) / 2, (256 - h) / 2, w, h);
+    const url = cv.toDataURL("image/png");
+    act("importIcon", { png: url.slice(url.indexOf(",") + 1) });
+  } catch (_) {
+    toast("That file couldn't be read as a picture.", "error");
+  } finally { ui.iconBusy = false; render(); }
+}
+async function importChatBg(file) {
+  if (!/^image\//.test(file.type) && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) return toast("Choose a picture (JPEG, PNG or WebP).", "error");
+  if (file.size > 60 * 1024 * 1024) return toast("That picture is too big (over 60 MB).", "error");
+  ui.chatBgBusy = true; render();
+  try {
+    const img = await loadImage(file);
+    const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+    cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = cv.getContext("2d");
+    g.fillStyle = themeColors(S.look).c.bg; // JPEG has no transparency
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    const url = cv.toDataURL("image/jpeg", 0.85);
+    act("importChatBg", { jpeg: url.slice(url.indexOf(",") + 1) });
+  } catch (_) {
+    toast("That file couldn't be read as a picture.", "error");
+  } finally { ui.chatBgBusy = false; render(); }
+}
+async function readText(file, maxBytes) {
+  if (file.size > maxBytes) throw new Error("too big");
+  return await file.text();
+}
+async function importThemeFile(file) {
+  try {
+    const text = await readText(file, 256 * 1024);
+    JSON.parse(text);
+    act("importTheme", { json: text });
+    toast(`Importing “${file.name}”…`);
+  } catch (e) {
+    toast(e.message === "too big" ? "That file is too big to be a theme." : "That file isn't a Treogram theme.", "error");
+  }
+}
+// ═════════════════════════════ actions ═════════════════════════════
+const field = (fk) => $(`[data-fk="${fk}"]`);
+async function doAction(a, el, e) {
+  const d = (el && el.dataset) || {};
+  const c = cfg();
+  switch (a) {
+    // navigation & search
+    case "goCat": return goCat(d.cat);
+    case "openFeed": return act("feed");
+    case "metaHelp": case "ollamaHelp": return act(a);
+    case "agentModels": return startAgent("models");
+    case "agentTask": agent.task = d.id; agent.error = ""; return render({force:true});
+    case "agentRun": {
+      const input = (agent.prompts[agent.task] || "").trim();
+      if (!input) return $('[data-fk="agentPrompt"]').focus();
+      return startAgent(agent.task, {input, model:agent.model});
+    }
+    case "agentReview": return send("reviewFeed",{topics:agent.topics});
+    case "agentDiscard":
+      if (agent.task === "curate") agent.topics = null; else delete agent.drafts[agent.task];
+      return render({force:true});
+    case "agentNote": {
+      const text = (agent.drafts.note || "").trim();
+      if (!text || Array.from(text).length > 60) return toast("Use 1 to 60 characters for a note.","error");
+      return send("noteDraft",{text});
+    }
+    case "agentCopy": {
+      const box = $('[data-fk="agentDraft"]');
+      box.focus(); box.select();
+      try {
+        if (!document.execCommand("copy")) await navigator.clipboard.writeText(box.value);
+        toast("Draft copied","ok");
+      } catch (_) { toast("Press Ctrl+C to copy the selected draft."); }
+      return;
+    }
+    case "metaLoad": {
+      const field = $('[data-fk="metaToken"]'), token = field.value.trim();
+      if (!token) return field.focus();
+      field.value = "";
+      return startAgent("meta",{token});
+    }
+    case "metaClear": agent.meta = null; return render({force:true});
+    case "metaOpen": return send("viewPost",{path:agent.meta.posts[+d.i].path});
+    case "metaCaption": {
+      const post = agent.meta.posts[+d.i];
+      if (agent.prompts.caption && !await confirmBox({title:"Replace caption instructions?",body:"Your current instructions will be replaced with this caption.",ok:"Replace"})) return;
+      agent.task = "caption";
+      agent.prompts.caption = post.caption;
+      render({force:true});
+      $('[data-fk="agentPrompt"]').focus();
+      return;
+    }
+    case "clearSearch": setQuery(""); return $(window.innerWidth <= 900 ? "#q2" : "#q").focus();
+
+    // generic controls
+    case "toggle": return setVal(d.path, !getPath(d.path));
+    case "seg": { const v = JSON.parse(d.v); if (!same(getPath(d.path), v)) setVal(d.path, v); return; }
+    case "reset": return resetVal(d.path);
+
+    // general: accounts
+    case "addProfile": {
+      const inp = field("addProfile");
+      const name = (inp && inp.value || "").trim();
+      if (!name) { if (inp) inp.focus(); return toast("Type a name for the account first."); }
+      act("addProfile", { name });
+      inp.value = "";
+      return;
+    }
+    case "switchProfile":
+      if (await ask("Switch account?", `Treogram will restart and open <b>${esc(d.name)}</b>.`, "Switch and restart")) { act("switchProfile", { id: d.id }); toast("Restarting…"); }
+      return;
+    case "renameProfile": ui.renameProfile = d.id; return render({ force: true });
+    case "cancelRename": ui.renameProfile = null; return render({ force: true });
+    case "saveRename": {
+      const inp = field("renameProfile");
+      const name = (inp && inp.value || "").trim();
+      const id = ui.renameProfile;
+      if (!name || !id) return;
+      act("renameProfile", { id, name });
+      ui.renameProfile = null;
+      return render({ force: true });
+    }
+    case "removeProfile":
+      if (await ask(`Remove ${d.name}?`, `This signs <b>${esc(d.name)}</b> out and deletes its Instagram data from this PC. Your Instagram account itself isn't affected.`, "Remove account", true)) {
+        act("removeProfile", { id: d.id });
+      }
+      return;
+
+    // appearance
+    case "chatKind": {
+      const bg = Object.assign({}, defOf("chat_bg"), c.chat_bg || {});
+      const v = d.v;
+      if (bg.kind === v) return;
+      if (v === "image" && !S.chatBgImage) return pickFile("fileChatBg");
+      if (v === "color" && !HEX_RE.test(bg.value)) bg.value = themeColors(S.look).c.hi;
+      if (v === "pattern" && !PATTERNS.some((p) => p[0] === bg.value)) bg.value = "dots";
+      if (v === "image") bg.value = "";
+      bg.kind = v;
+      return setVal("chat_bg", bg);
+    }
+    case "pickChatBg": return pickFile("fileChatBg");
+    case "pickIcon": return pickFile("fileIcon");
+    case "resetIcon": return act("resetIcon");
+
+    // themes
+    case "applyTheme": if (c.theme !== d.id) setVal("theme", d.id); return;
+    case "editTheme": { const isCustom = d.id.startsWith("custom-"); return startEditing(d.id, !isCustom); }
+    case "newTheme": return startEditing(c.theme || "instagram", true);
+    case "exportTheme": return act("exportTheme", { id: d.id });
+    case "importTheme": return pickFile("fileTheme");
+    case "leaveEditor": return leaveEditor();
+    case "edMode": if (ui.editing && ui.editing.mode !== d.v) { ui.editing.mode = d.v; ui.editing.dirty = true; render({ force: true }); } return;
+    case "saveTheme": {
+      saveEditedTheme();
+      ui.editing = null;
+      return render({ enter: true });
+    }
+    case "exportEdited": {
+      if (ui.editing.dirty) saveEditedTheme();
+      act("exportTheme", { id: ui.editing.id });
+      return render({ force: true });
+    }
+    case "deleteTheme": {
+      const t = (c.custom_themes || []).find((x) => x.id === d.id);
+      if (!(await ask(`Delete “${t ? t.name : "this theme"}”?`, "This can't be undone. Export it first if you might want it back.", "Delete theme", true))) return;
+      act("deleteTheme", { id: d.id });
+      ui.editing = null;
+      return render({ enter: true });
+    }
+
+    // sounds
+    case "previewSound": return act("previewSound", { sound: getPath(d.path) });
+    case "playCustom": return act("previewSound", { sound: d.id });
+    case "importSound": return pickFile("fileSound");
+    case "deleteSound": {
+      const slots = ["sound_message", "sound_priority", "sound_call", "sound_missed"].filter((k) => c[k] === d.id);
+      const body = slots.length ? `It's in use, so those alerts go back to their default sound.` : "You can import it again later.";
+      if (!(await ask(`Delete “${d.name}”?`, body, "Delete sound", true))) return;
+      return act("deleteSound", { id: d.id });
+    }
+
+    // notifications
+    case "tagAdd": {
+      const key = d.key;
+      const inp = field("tag:" + key);
+      const v = (inp && inp.value || "").trim();
+      if (!v) { if (inp) inp.focus(); return; }
+      const list = (c[key] || []).slice();
+      if (list.some((x) => x.toLowerCase() === v.toLowerCase())) return toast(`“${v}” is already in the list.`);
+      list.push(v);
+      inp.value = "";
+      return setVal(key, list);
+    }
+    case "tagRemove": { const list = (c[d.key] || []).slice(); list.splice(Number(d.i), 1); return setVal(d.key, list); }
+    case "unheartPin": return setVal("pins", (c.pins || []).map((p) => (p.id === d.id ? Object.assign({}, p, { priority: false }) : p)));
+    case "resetQuietTimes": return setVal("quiet", Object.assign({}, c.quiet, { start: defOf("quiet.start"), end: defOf("quiet.end") }));
+    case "test": return act("test", { kind: d.kind });
+
+    // messaging
+    case "menuToggle": {
+      const on = (c.menu_items || []).slice();
+      const i = on.indexOf(d.id);
+      if (i >= 0) on.splice(i, 1); else on.push(d.id);
+      return setVal("menu_items", on);
+    }
+    case "menuMove": {
+      const on = (c.menu_items || []).slice();
+      const i = on.indexOf(d.id), j = i + Number(d.d);
+      if (i < 0 || j < 0 || j >= on.length) return;
+      [on[i], on[j]] = [on[j], on[i]];
+      return setVal("menu_items", on);
+    }
+    case "renameCollection": ui.renameCollection = d.name; return render({ force: true });
+    case "cancelCollection": ui.renameCollection = null; return render({ force: true });
+    case "saveCollection": {
+      const from = ui.renameCollection;
+      const inp = field("renameCol");
+      const to = (inp && inp.value || "").trim().slice(0, 40);
+      ui.renameCollection = null;
+      if (!to || to === from) return render({ force: true });
+      const cols = (c.collections || []).map((x) => (x === from ? to : x)).filter((x, i, arr) => arr.indexOf(x) === i);
+      if (!cols.includes(to)) cols.push(to);
+      const bms = (c.bookmarks || []).map((b) => (b.collection === from ? Object.assign({}, b, { collection: to }) : b));
+      setVal("collections", cols, { quiet: true });
+      return setVal("bookmarks", bms);
+    }
+    case "deleteBookmark": return setVal("bookmarks", (c.bookmarks || []).filter((b) => b.id !== d.id));
+    case "scMove": {
+      const list = (c.shortcuts || []).slice();
+      const i = Number(d.i), j = i + Number(d.d);
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      return setVal("shortcuts", list);
+    }
+    case "scRemove": { const list = (c.shortcuts || []).slice(); list.splice(Number(d.i), 1); return setVal("shortcuts", list); }
+    case "scAdd": {
+      const li = field("scLabel"), pi = field("scPath");
+      const label = (li.value || "").trim().slice(0, 30);
+      const path = toPath(pi.value);
+      if (!label) { li.focus(); return toast("Give the shortcut a label."); }
+      if (!path || !pi.value.trim()) { pi.classList.add("bad"); pi.focus(); return toast("Use a page on instagram.com, like /your_name/saved/.", "error"); }
+      li.value = ""; pi.value = "";
+      return setVal("shortcuts", (c.shortcuts || []).concat([{ label, path }]));
+    }
+
+    // privacy & data
+    case "openFolder": return act("openFolder", { which: d.which });
+    case "clearLog":
+      if (await ask("Clear the event log?", "The local diagnostic record of notification events will be deleted.", "Clear log")) act("clearLog");
+      return;
+    case "clearDrafts":
+      if (await ask("Delete drafts for this account?", "Unsent messages Treogram saved for this account will be deleted.", "Delete drafts", true)) act("clearDrafts");
+      return;
+    case "exportBackup": return act("exportBackup");
+    case "importBackup":
+      if (await ask("Restore a backup?", "Select a Treogram backup to replace your current settings. Treogram restarts when the restore is complete.", "Choose backup", true)) act("chooseBackup");
+      return;
+    case "clearWebData":
+      if (await confirmBox({ title: "Sign out and clear Instagram data?", danger: true, ok: "Sign out and clear", typed: "sign out",
+        body: "Treogram will sign this account out of Instagram and delete its cookies, cache and site storage from this PC. You'll need your Instagram password to sign in again.<br><br>Type <b>sign out</b> to confirm." })) act("clearWebData");
+      return;
+
+    // shortcuts
+    case "recordKey": ui.recording = ui.recording === d.id ? null : d.id; ui.conflict = null; ui.recordHint = ""; return render({ force: true });
+    case "resetKey": { const keys = Object.assign({}, c.keys || {}); delete keys[d.id]; ui.conflict = null; return setVal("keys", keys); }
+    case "keySwap": { const cf = ui.conflict; return assignKeys({ [cf.id]: cf.combo, [cf.other]: keyFor(cf.id) }); }
+    case "keyReplace": { const cf = ui.conflict; return assignKeys(cf.other ? { [cf.id]: cf.combo, [cf.other]: "" } : { [cf.id]: cf.combo }); }
+    case "keyCancel": ui.conflict = null; return render({ force: true });
+    case "resetAllKeys":
+      if (await ask("Reset all shortcuts?", "Every shortcut goes back to its default.", "Reset all")) { ui.recording = null; ui.conflict = null; setVal("keys", {}); }
+      return;
+
+    // performance / updates / advanced / about
+    case "restart": return act("restart");
+    case "refreshStats": return act("refreshStats");
+    case "checkUpdate": return act("checkUpdate");
+    case "installUpdate": return act("installUpdate");
+    case "skipVersion": { const v = (S.update || {}).version || ""; act("skipVersion", { version: v }); S.cfg.skipped_version = v; return toast(`Version ${v} won't be offered again.`); }
+    case "unskip": return act("unskip");
+    case "rollback": {
+      const prev = (S.update || {}).previous;
+      if (await ask(`Go back to version ${prev}?`, `Treogram will restart on version <b>${esc(prev)}</b>, and won't offer <b>${esc(S.version)}</b> again until a newer one comes out.`, "Roll back and restart", true)) act("rollback");
+      return;
+    }
+    case "openReleases": return act("openReleases");
+    case "openRepo": return act("openRepo");
+    case "resetAll":
+      if (await confirmBox({ title: "Restore all defaults?", danger: true, ok: "Restore defaults", typed: "",
+        body: "Every setting goes back to how it was when you first started Treogram. This can't be undone. You can export a backup first in Privacy & Security." })) act("resetAll");
+      return;
+    case "copyConfig":
+      if (e) e.preventDefault(); // inside <summary>: don't toggle
+      try { await navigator.clipboard.writeText(JSON.stringify(cfg(), null, 2)); toast("Configuration copied", "ok"); }
+      catch (_) { toast("Couldn't copy to the clipboard.", "error"); }
+      return;
+
+    case "modalOk": return closeModal(true);
+    case "modalCancel": return closeModal(false);
+  }
+}
+
+// ═════════════════════════════ events ═════════════════════════════
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  const a = el.dataset.act;
+  if (["range", "color", "hex", "select", "edColor", "edHex", "edName", "quietTime"].includes(a)) return;
+  doAction(a, el, e);
+});
+
+const timers = {};
+const debounce = (k, ms, fn) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, ms); };
+function rangeLive(el) {
+  const min = Number(el.min), max = Number(el.max), v = Number(el.value);
+  el.style.setProperty("--p", ((v - min) / (max - min)) * 100 + "%");
+  const fmt = fmtRange[el.dataset.fmt] || String;
+  const label = fmt(v);
+  // Search may show both copies of a control, such as Interface scale.
+  for (const control of $$(`input[type="range"][data-path="${el.dataset.path}"]`)) {
+    control.value = v;
+    control.style.setProperty("--p", el.style.getPropertyValue("--p"));
+    const out = control.parentElement.querySelector("output");
+    if (out) out.textContent = label;
+    control.setAttribute("aria-valuetext", label);
+  }
+  return v;
+}
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.dataset.fk === "agentPrompt") agent.prompts[agent.task] = el.value;
+  if (el.dataset.fk === "agentDraft") agent.drafts[agent.task] = el.value;
+  if (el.dataset.fk === "agentModel") agent.model = el.value;
+  if (el.matches("[data-search]")) return setQuery(el.value);
+  const a = el.dataset && el.dataset.act;
+  if (!a) return;
+  if (a === "range") { const v = rangeLive(el); return debounce("r:" + el.dataset.path, 90, () => setVal(el.dataset.path, v, { quiet: true })); }
+  if (a === "color") {
+    const v = normHex(el.value);
+    const hx = $(`[data-act="hex"][data-path="${el.dataset.path}"]`);
+    if (hx) hx.value = v;
+    return debounce("c:" + el.dataset.path, 120, () => setVal(el.dataset.path, v, { quiet: true }));
+  }
+  if (a === "hex") {
+    const v = normHex(el.value);
+    el.classList.toggle("bad", !v && el.value.length >= 4);
+    if (v && el.value.length >= 7) { const sw = $(`[data-act="color"][data-path="${el.dataset.path}"]`); if (sw) sw.value = v; setVal(el.dataset.path, v, { quiet: true }); }
+    return;
+  }
+  if (a === "edName" && ui.editing) {
+    ui.editing.name = el.value;
+    if (!ui.editing.dirty) editorLive("bg", ui.editing.colors.bg); // marks it unsaved
+    return;
+  }
+  if (a === "edColor") return editorLive(el.dataset.k, normHex(el.value), "color");
+  if (a === "edHex") {
+    const v = normHex(el.value);
+    el.classList.toggle("bad", !v && el.value.length >= 4);
+    if (v && el.value.replace("#", "").length >= 6) editorLive(el.dataset.k, v, "hex");
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.type === "file") {
+    const f = el.files && el.files[0];
+    if (!f) return;
+    if (el.id === "fileIcon") importIcon(f);
+    else if (el.id === "fileChatBg") importChatBg(f);
+    else if (el.id === "fileTheme") importThemeFile(f);
+    else if (el.id === "fileSound") importSoundFile(f);
+    return;
+  }
+  const a = el.dataset && el.dataset.act;
+  if (a === "range") { clearTimeout(timers["r:" + el.dataset.path]); return setVal(el.dataset.path, Number(el.value)); }
+  if (a === "color") { clearTimeout(timers["c:" + el.dataset.path]); return setVal(el.dataset.path, normHex(el.value)); }
+  if (a === "select") return setVal(el.dataset.path, el.value);
+  if (a === "hex") { const v = normHex(el.value); if (v) setVal(el.dataset.path, v); else { el.value = normHex(getPath(el.dataset.path)) || ""; el.classList.remove("bad"); } return; }
+  if (a === "edHex" && ui.editing) { const v = normHex(el.value); if (v) editorLive(el.dataset.k, v, "hex"); else { el.value = ui.editing.colors[el.dataset.k]; el.classList.remove("bad"); } return; }
+  if (a === "quietTime") {
+    const m = timeToMin(el.value);
+    if (m === null) return;
+    return setVal("quiet", Object.assign({}, defOf("quiet"), cfg().quiet, { [el.dataset.which]: m }));
+  }
+});
+document.addEventListener("keydown", (e) => {
+  // Recording a shortcut swallows every key.
+  if (ui.recording && !modal) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (["Control", "Shift", "Alt", "Meta", "AltGraph", "OS"].includes(e.key)) return;
+    const plain = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+    const id = ui.recording;
+    if (plain && (e.key === "Escape" || e.key === "Tab")) { ui.recording = null; return render({ force: true }); }
+    if (plain && (e.key === "Backspace" || e.key === "Delete")) return assignKeys({ [id]: "" });
+    const combo = comboFromEvent(e);
+    if (!combo) { ui.recordHint = e.metaKey ? "The Windows key can't be used. Use Ctrl or Alt." : "Add Ctrl or Alt to that key, or use a function key (F1–F24)."; return render({ force: true }); }
+    if (combo === keyFor(id)) { ui.recording = null; return render({ force: true }); }
+    const other = (S.actions || []).find((x) => x[0] !== id && keyFor(x[0]) === combo);
+    ui.recording = null;
+    if (other) { ui.conflict = { id, combo, other: other[0] }; return render({ force: true }); }
+    if (RESERVED[combo]) { ui.conflict = { id, combo, reserved: RESERVED[combo] }; return render({ force: true }); }
+    return assignKeys({ [id]: combo });
+  }
+  if (modal) {
+    if (e.key === "Escape") { e.preventDefault(); return closeModal(false); }
+    if (e.key === "Enter" && e.target.id === "dlgType" && !$("#dlgOk").disabled) { e.preventDefault(); return closeModal(true); }
+    if (e.key === "Tab") {
+      const f = $$("#modal button:not([disabled]), #modal input");
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }
+    return;
+  }
+  const t = e.target;
+  if (t.matches && t.matches("[data-search]") && e.key === "Escape" && query) { e.preventDefault(); return setQuery(""); }
+  if (e.key === "Enter" && t.dataset && t.dataset.enter) { e.preventDefault(); return doAction(t.dataset.enter, t, e); }
+  if (e.key === "Escape" && t.dataset && t.dataset.escape) { e.preventDefault(); return doAction(t.dataset.escape, t, e); }
+  if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+    e.preventDefault();
+    const q = window.innerWidth <= 900 ? $("#q2") : $("#q");
+    q.focus(); q.select();
+    return;
+  }
+  // Arrow keys move within radio groups and the category list.
+  const arrows = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+  if (arrows[e.key] && t.getAttribute && t.getAttribute("role") === "radio") {
+    const group = $$('[role="radio"]', t.closest('[role="radiogroup"]'));
+    const n = group[(group.indexOf(t) + arrows[e.key] + group.length) % group.length];
+    e.preventDefault();
+    n.click();
+    setTimeout(() => { const x = n.dataset.fk && $(`[data-fk="${CSS.escape(n.dataset.fk)}"]`); if (x) x.focus(); }, 0);
+    return;
+  }
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && t.classList && t.classList.contains("ni")) {
+    e.preventDefault();
+    const items = $$(".ni");
+    const n = items[(items.indexOf(t) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length];
+    n.focus();
+  }
+}, true);
+document.addEventListener("input", (e) => { if (e.target.id === "dlgType" && modal) $("#dlgOk").disabled = e.target.value.trim().toLowerCase() !== modal.typed; });
+document.addEventListener("pointerdown", (e) => { if (e.target.type === "range") pointerDown = true; });
+document.addEventListener("pointerup", () => { pointerDown = false; if (pending) setTimeout(() => render(), 0); });
+document.addEventListener("focusout", () => { if (pending) setTimeout(() => { if (pending) render(); }, 0); });
+document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.raw")) ui.rawOpen = e.target.open; }, true);
+document.addEventListener("contextmenu", (e) => { if (!e.target.closest("input, textarea, .md, pre, .path, .kv")) e.preventDefault(); });
+
+// Drag to reorder (right-click menu items, sidebar shortcuts).
+let drag = null;
+document.addEventListener("dragstart", (e) => {
+  const li = e.target.closest && e.target.closest(".li[draggable][data-list]");
+  if (!li) return;
+  drag = { list: li.dataset.list, i: Number(li.dataset.i) };
+  li.classList.add("drag");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", li.dataset.list);
+});
+document.addEventListener("dragover", (e) => {
+  const li = drag && e.target.closest && e.target.closest(`.li[data-list="${drag.list}"]`);
+  if (!li) return;
+  e.preventDefault();
+  for (const x of $$(".li.over")) if (x !== li) x.classList.remove("over");
+  li.classList.add("over");
+});
+document.addEventListener("drop", (e) => {
+  const li = drag && e.target.closest && e.target.closest(`.li[data-list="${drag.list}"]`);
+  if (!li) return;
+  e.preventDefault();
+  const from = drag.i, to = Number(li.dataset.i);
+  const key = drag.list === "menu" ? "menu_items" : "shortcuts";
+  drag = null;
+  if (from === to) return render();
+  const list = (cfg()[key] || []).slice();
+  const [x] = list.splice(from, 1);
+  list.splice(to, 0, x);
+  setVal(key, list);
+});
+document.addEventListener("dragend", () => { drag = null; for (const x of $$(".li.drag, .li.over")) x.classList.remove("drag", "over"); });
+
+// ═════════════════════════════ hub API ═════════════════════════════
+function adopt(s) {
+  S = s || {};
+  S.cfg = S.cfg || {};
+  S.update = S.update || { state: "idle" };
+  S.stats = S.stats || {};
+  if (s && s.stats) statsAt = Date.now();
+  if (!S.look) S.look = lookFromCfg(S.cfg);
+  if (ui.editing && ui.editing.id && !(S.cfg.custom_themes || []).some((t) => t.id === ui.editing.id) && !ui.editing.dirty) ui.editing = null;
+  applyLook(S.look);
+}
+window.settings = {
+  go: goCat, result: agentResult,
+  state(s) { const first = !S; adopt(s); render(first ? { enter: true } : {}); if (first && cat === "performance") act("refreshStats"); },
+  patch(p) {
+    if (!S || !p) return;
+    if (p.stats) statsAt = Date.now();
+    Object.assign(S, p);
+    if (p.cfg || p.look) applyLook(S.look || lookFromCfg(S.cfg));
+    render();
+  },
+  toast,
+};
+
+try { const saved = sessionStorage.getItem("treogram-settings-cat"); if (saved && CATS.some((c) => c.id === saved)) cat = saved; } catch (_) {}
+applyLook(null);
+renderNav();
+$("#page").innerHTML = '<div class="empty">Loading settings…</div>';
+send("ready");
+
+// ═════════════════════════════ preview outside Treogram ═════════════════════════════
+// Opened in a normal browser there is no hub: fill in realistic demo data and fake the hub's
+// replies, so every page can be tried. Messages that would go to the hub are logged.
+if (!HAS_IPC) setTimeout(() => {
+  const now = Date.now();
+  const actions = [["palette", "Command palette", "Ctrl+K"], ["settings", "Open settings", "Ctrl+,"], ["search", "Search Instagram", "Ctrl+Shift+K"],
+    ["focus", "Toggle Focus mode", "Ctrl+Shift+F"], ["messagesOnly", "Toggle Messages-only mode", "Ctrl+Shift+M"], ["bookmark", "Bookmark this page", "Ctrl+D"],
+    ["pip", "Picture in picture", "Ctrl+Shift+P"], ["emoji", "Emoji picker", "Ctrl+E"], ["sidebar", "Compact / expanded sidebar", "Ctrl+B"],
+    ["dnd", "Cycle who can reach you", "Ctrl+Shift+D"], ["media", "Play / pause video", "Ctrl+Shift+Space"], ["home", "Go to Home", "Alt+1"],
+    ["reels", "Go to Reels", "Alt+2"], ["explore", "Go to Explore", "Alt+3"], ["inbox", "Go to Messages", "Alt+4"], ["profile", "Go to your profile", "Alt+5"],
+    ["theme", "Next theme", "Ctrl+Shift+T"]];
+  const custom = [{ id: "custom-airy", name: "Airy chime" }, { id: "custom-door", name: "Doorbell" }];
+  const cfgDemo = Object.assign(clone(DEF), {
+    theme: "custom-dusk",
+    custom_themes: [{ id: "custom-dusk", name: "Dusk", mode: "dark", colors: { bg: "#13111c", surface: "#1a1726", hi: "#231f33", btn: "#2b2640", press: "#37304f", sep: "#28233a", text: "#eeeaf7", sub: "#a59fbd", dim: "#736d8a", accent: "#d9578f", accent2: "#e676a6", bubble: "#27223a" } }],
+    pins: [{ id: "1001", name: "Sam Rivera", path: "/direct/t/1001/", priority: true }, { id: "1002", name: "Design club", path: "/direct/t/1002/", priority: false }],
+    priority: ["Mom"], muted_chats: ["Group project"], mute_keywords: ["giveaway"], custom_sounds: custom, sound_priority: "custom-airy",
+    quiet: { enabled: true, start: 1380, end: 420, allow_priority: true, allow_calls: true },
+    bookmarks: [
+      { id: "b1", title: "Lemon pasta recipe", path: "/p/C1a2b3c4d5/", collection: "Food", ts: now - 3 * 864e5 },
+      { id: "b2", title: "Ridge trail at sunrise", path: "/reel/C9x8y7w6v5/", collection: "Trips", ts: now - 9 * 864e5 },
+      { id: "b3", title: "Kerning tips", path: "/p/Cq1w2e3r4t/", collection: "", ts: now - 20 * 864e5 }],
+    collections: ["Food", "Trips"],
+    shortcuts: [{ label: "Saved", path: "/your_name/saved/" }, { label: "Close friends", path: "/accounts/close_friends/" }],
+    keys: { search: "Ctrl+Shift+S" }, menu_items: ["copy", "paste", "save", "copyLink", "openBrowser", "bookmark", "pip", "emoji"],
+  });
+  const demo = {
+    cfg: cfgDemo, version: "0.2.0", builtinThemes: BUILTIN(),
+    sounds: {
+      message: [["bell", "Bell"], ["soft", "Soft"], ["warm", "Warm"], ["pop", "Pop"], ["chime", "Chime"], ["bubble", "Bubble"], ["marimba", "Marimba"], ["glass", "Glass"], ["pluck", "Pluck"], ["none", "No sound"]],
+      call: [["ring-soft", "Soft ring"], ["ring-marimba", "Marimba ring"], ["ring-pulse", "Pulse"], ["ring-dream", "Dream"], ["none", "No sound"]],
+      custom: clone(custom),
+    },
+    actions,
+    menuItems: [["copy", "Copy"], ["paste", "Paste"], ["save", "Download photo or video"], ["copyLink", "Copy link"], ["openBrowser", "Open link in browser"], ["bookmark", "Bookmark"], ["pip", "Picture in picture (videos)"], ["speed", "Playback speed (videos)"], ["emoji", "Emoji picker (when typing)"], ["copyImage", "Copy image address"], ["reload", "Reload page"]],
+    update: { state: "available", version: "0.2.1", published: new Date(now - 2 * 864e5).toISOString(), progress: 0, error: "", lastCheck: now - 40 * 60e3, canRollback: true, previous: "0.1.4",
+      notes: "## Treogram 0.2.1\n\n### New\n- The **command palette** now finds your bookmarks\n- Videos remember the speed you picked, per video\n\n### Fixed\n- Pop-ups no longer steal focus on setups with *two or more* monitors\n- `Ctrl+,` opens Settings from the sidebar too\n\nFull list: [all changes](https://github.com/treojan/Treogram/compare/v0.2.0...v0.2.1)" },
+    stats: { total: 618, app: 41, webview: 577, uptime: 7420, gpu: true, processes: [
+      { name: "Treogram", pid: 4120, mb: 41, cpu: 0.4 }, { name: "WebView2 browser", pid: 5532, mb: 104, cpu: 0.6 }, { name: "WebView2 GPU", pid: 5540, mb: 92, cpu: 1.3 },
+      { name: "Instagram (visible)", pid: 5604, mb: 261, cpu: 3.2 }, { name: "Instagram (watcher)", pid: 5650, mb: 120, cpu: 0.2 }] },
+    privacy: [
+      { name: "Settings", path: "C:\\Users\\you\\AppData\\Roaming\\Treogram\\config.json", bytes: 7340, note: "Your choices in this window, pins, bookmarks and themes." },
+      { name: "Instagram session", path: "C:\\Users\\you\\AppData\\Local\\Treogram\\WebView", bytes: 187400000, note: "Cookies, cache and site storage for Instagram. Removed by signing out below." },
+      { name: "Sounds", path: "C:\\Users\\you\\AppData\\Local\\Treogram\\sounds", bytes: 2480000, note: "Built-in sounds and the ones you imported." },
+      { name: "Logs", path: "C:\\Users\\you\\AppData\\Local\\Treogram\\logs", bytes: 118000, note: "Diagnostics from the last few days. Never sent anywhere." },
+      { name: "Update cache", path: "C:\\Users\\you\\AppData\\Local\\Treogram\\updates", bytes: 0, note: "Downloaded updates, deleted after they install." }],
+    profiles: [{ id: "studio", name: "Studio account" }, { id: "side", name: "Side project" }], activeProfile: "default",
+    platform: { windows: "Windows 11 Pro 24H2 (build 26100)", webview2: "131.0.2903.112", arch: "x64" },
+    repo: "https://github.com/treojan/Treogram", iconCustom: false, chatBgImage: false,
+  };
+  demo.look = null;
+  S = { actions };                 // lookFromCfg needs the actions for key maps
+  demo.look = lookFromCfg(cfgDemo);
+  S = null;
+
+  // A tiny stand-in for the hub: enough to make the controls round-trip.
+  const reply = (p, ms = 40) => setTimeout(() => window.settings.patch(p), ms);
+  const relook = () => reply({ cfg: S.cfg, look: lookFromCfg(S.cfg) });
+  window.__mockHub = (m) => {
+    if (m.t === "set") { S.cfg[m.key] = clone(m.value); return relook(); }
+    if (m.t !== "action") return;
+    const c = S.cfg, u = S.update;
+    switch (m.action) {
+      case "resetSetting": c[m.key] = clone(DEF[m.key]); return relook();
+      case "resetAll": S.cfg = Object.assign(clone(DEF), { custom_themes: c.custom_themes, custom_sounds: c.custom_sounds, bookmarks: c.bookmarks, collections: c.collections }); relook(); return window.settings.toast("Settings restored to defaults", "ok");
+      case "saveTheme": c.custom_themes = (c.custom_themes || []).filter((t) => t.id !== m.theme.id).concat([m.theme]); c.theme = m.theme.id; return relook();
+      case "deleteTheme": c.custom_themes = c.custom_themes.filter((t) => t.id !== m.id); if (c.theme === m.id) c.theme = "instagram"; return relook();
+      case "addProfile": S.profiles = S.profiles.concat([{ id: "p" + Date.now().toString(36), name: m.name }]); return reply({ profiles: S.profiles });
+      case "renameProfile": S.profiles = S.profiles.map((p) => (p.id === m.id ? { id: p.id, name: m.name } : p)); return reply({ profiles: S.profiles });
+      case "removeProfile": S.profiles = S.profiles.filter((p) => p.id !== m.id); return reply({ profiles: S.profiles });
+      case "importSound": { const s = { id: "custom-" + Date.now().toString(36), name: m.name }; c.custom_sounds = (c.custom_sounds || []).concat([s]); return reply({ cfg: c, sounds: Object.assign({}, S.sounds, { custom: c.custom_sounds.slice() }) }); }
+      case "deleteSound": {
+        c.custom_sounds = (c.custom_sounds || []).filter((sound) => sound.id !== m.id);
+        for (const key of ["sound_message", "sound_priority", "sound_call", "sound_missed"]) if (c[key] === m.id) c[key] = DEF[key];
+        return reply({ cfg: c, sounds: Object.assign({}, S.sounds, { custom: c.custom_sounds.slice() }) });
+      }
+      case "checkUpdate":
+        reply({ update: Object.assign({}, u, { state: "checking" }) }, 10);
+        return reply({ update: Object.assign({}, u, { state: "available", lastCheck: Date.now() }) }, 1400);
+      case "installUpdate": {
+        if (u.state === "ready") return window.settings.toast("Demo: Treogram would restart now");
+        let p = 0;
+        const tick = setInterval(() => {
+          p = Math.min(100, p + 9 + Math.random() * 12);
+          window.settings.patch({ update: Object.assign({}, S.update, { state: p >= 100 ? "ready" : "downloading", progress: p / 100 }) });
+          if (p >= 100) clearInterval(tick);
+        }, 350);
+        return;
+      }
+      case "skipVersion": c.skipped_version = u.version; return reply({ cfg: c, update: Object.assign({}, u, { state: "upToDate" }) });
+      case "unskip": c.skipped_version = ""; return reply({ cfg: c, update: Object.assign({}, u, { state: "available" }) });
+      case "refreshStats": {
+        const st = clone(S.stats);
+        for (const p of st.processes) { p.mb = Math.max(20, Math.round(p.mb + (Math.random() - 0.5) * 8)); p.cpu = Math.max(0, +(p.cpu + (Math.random() - 0.5)).toFixed(1)); }
+        st.app = st.processes[0].mb; st.webview = st.processes.slice(1).reduce((s, p) => s + p.mb, 0); st.total = st.app + st.webview; st.uptime += 5; st.gpu = true;
+        return reply({ stats: st });
+      }
+      case "importIcon": c.app_icon = "custom"; return reply({ cfg: c, iconPreview: "data:image/png;base64," + m.png });
+      case "resetIcon": c.app_icon = "default"; return reply({ cfg: c, iconPreview: "" });
+      case "importChatBg": c.chat_bg.kind = "image"; return reply({ cfg: c, chatBgImage: true, chatBgPreview: "data:image/jpeg;base64," + m.jpeg });
+      case "importTheme": return window.settings.toast("Demo: the hub would add the theme", "info");
+      default: return window.settings.toast("Demo: " + m.action + " sent to Treogram", "info");
+    }
+  };
+  window.settings.state(demo);
+}, 200);
+</script>
+</body>
+</html>

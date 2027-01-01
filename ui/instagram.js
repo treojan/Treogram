@@ -1,9 +1,11 @@
 // Injected into every instagram.com page Treogram hosts.
 // window.__TREO_ROLE is "main" (the page you see) or "watcher" (a hidden tab parked on
 // the inbox that watches for new messages while you browse Reels etc).
-// Everything here only *reads* the page and reports to Treogram; it never sends anything to Instagram.
+// Monitoring reads the page. Explicit sidebar commands use Instagram's own web controls.
 (() => {
   if (window.top !== window) return;
+  if (location.protocol !== "file:" && !/(^|\.)instagram\.com$/i.test(location.hostname)
+      && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") return;
   if (window.__treoInit) return;
   window.__treoInit = true;
 
@@ -13,8 +15,11 @@
   // Treogram themes (ui/themes.js) recolour Instagram by overriding its own CSS variables
   // (the ones it switches between for light and dark mode). Many of those hold bare
   // "r, g, b" triplets rather than colours, so hex values are converted to that form.
-  // The choice is remembered in this page's storage too, so a full reload keeps it.
+  // The palette itself (not just its id) is remembered in this page's storage, so a full
+  // reload keeps it before paint, custom themes included. The "look" (ui/enhance.js) carries
+  // the theme too: localStorage["treogram-look"] wins, then window.__TREO_LOOK.
   const THEME_KEY = "treogram-theme";
+  const LOOK_KEY = "treogram-look";
   const THEMES = typeof TREO_THEMES !== "undefined" ? TREO_THEMES : [];
   const MODE_SEL = ".__ig-dark-mode, .__ig-light-mode, .__fb-dark-mode, .__fb-light-mode";
   const THEMED = "data-treo-th";
@@ -24,10 +29,31 @@
 
   const rgb = (hex) => {
     let h = String(hex).replace("#", "");
-    if (h.length === 3) h = h.replace(/./g, "$&$&");
-    const n = parseInt(h, 16);
+    if (h.length === 3 || h.length === 4) h = h.slice(0, 3).replace(/./g, "$&$&");
+    const n = parseInt(h.slice(0, 6), 16);
     return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
   };
+
+  // A palette from anywhere (built-in, custom theme, stored look) → a clean palette or null.
+  // Every colour must be a hex value (they end up in a style sheet); missing ones are filled
+  // from a built-in theme of the same mode. Accepts the config shape `{…, colors:{…}}` too.
+  const PALETTE_KEYS = ["bg", "surface", "hi", "btn", "press", "sep", "text", "sub", "dim", "accent", "accent2", "bubble"];
+  const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+  function cleanPalette(p) {
+    if (!p || typeof p !== "object") return null;
+    const src = Object.assign({}, p, p.colors && typeof p.colors === "object" ? p.colors : {});
+    if (src.id === "instagram" || !HEX_RE.test(String(src.bg || ""))) return null;
+    const mode = src.mode === "light" ? "light" : "dark";
+    const base = THEMES.find((x) => x.mode === mode) || {};
+    const out = { id: String(src.id || "custom"), name: String(src.name || "Custom"), mode };
+    for (const k of PALETTE_KEYS) {
+      const v = String(src[k] || "");
+      out[k] = HEX_RE.test(v) ? v : (base[k] || (mode === "dark" ? "#888888" : "#777777"));
+    }
+    if (typeof src.ring === "string" && !/[;{}<>]/.test(src.ring)) out.ring = src.ring;
+    return out;
+  }
+  const readJson = (k) => { try { const v = localStorage.getItem(k); return v && v[0] === "{" ? JSON.parse(v) : null; } catch (_) { return null; } };
 
   function themeCss(t) {
     const R = (k) => rgb(t[k]);
@@ -122,31 +148,66 @@
     return true;
   }
 
-  function setTheme(id) {
-    const t = THEMES.find((x) => x.id === id && x.mode);
+  // idOrPalette: a built-in id (or a custom id known from the stored look), a palette object,
+  // or null / "instagram" (no override: follow Instagram's own look).
+  function resolveTheme(x) {
+    if (x && typeof x === "object") return cleanPalette(x);
+    if (typeof x !== "string" || !x || x === "instagram") return null;
+    const t = THEMES.find((y) => y.id === x && y.mode);
+    if (t) return cleanPalette(t);
+    const stored = readJson(THEME_KEY), look = readJson(LOOK_KEY);
+    for (const p of [stored, look && look.theme]) if (p && p.id === x) return cleanPalette(p);
+    return null;
+  }
+
+  // fromLook: called while applying a whole look (enhance.js stores that look itself).
+  function setTheme(idOrPalette, fromLook) {
+    const t = resolveTheme(idOrPalette);
     themeId = t ? t.id : "instagram";
     themeStyle.textContent = t ? themeCss(t) : "";
-    try { localStorage.setItem(THEME_KEY, themeId); } catch (_) {}
+    try { localStorage.setItem(THEME_KEY, t ? JSON.stringify(t) : "instagram"); } catch (_) {}
+    if (!fromLook) {
+      // Keep a stored look in step, or the next reload would bring the old theme back.
+      const look = readJson(LOOK_KEY);
+      if (look) {
+        look.theme = t; look.themeId = themeId;
+        try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (_) {}
+      }
+    }
     keepTheme();
+    return themeId;
   }
   window.__treoSetTheme = setTheme;
 
-  let savedTheme = null;
-  try { savedTheme = localStorage.getItem(THEME_KEY); } catch (_) {}
-  setTheme(savedTheme || window.__TREO_THEME || "instagram");
+  // Start-up theme: stored look → injected look → stored theme (palette JSON, or an id from
+  // Treogram 0.1) → the old injected id.
+  (() => {
+    const look = readJson(LOOK_KEY) || (window.__TREO_LOOK && typeof window.__TREO_LOOK === "object" ? window.__TREO_LOOK : null);
+    if (look && "theme" in look) return setTheme(look.theme || null, true);
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
+    const parsed = saved && saved[0] === "{" ? readJson(THEME_KEY) : null;
+    setTheme(parsed || saved || window.__TREO_THEME || "instagram", true);
+  })();
   // This runs before the page exists: attach the style as soon as there is a root.
   if (!keepTheme()) new MutationObserver((_, o) => { if (keepTheme()) o.disconnect(); }).observe(document, { childList: true });
   const post = (o) => { try { window.ipc.postMessage(JSON.stringify(Object.assign({ role: ROLE }, o))); } catch (_) {} };
   const clean = (s, n = 160) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
-  const MISSED_RE = /\bmissed (a )?(video |audio )?call\b/i;
-  const CALL_RE = /(\bis\s+(video\s+|audio\s+)?calling\b|\bincoming\s+(video\s+|audio\s+)?call\b|\bcalling you\b)/i;
+  const MISSED_RE = /^(?:you )?missed (?:a )?(?:video |audio |voice )?call[.!]?$/i;
+  const CALL_RE = /^(?:incoming (?:video |audio |voice )?call|(?:[^:\n]{1,80} is )?(?:video |audio |voice )?calling(?: you)?)[.!…]*$/im;
   let lastNotifyAt = 0;
-
-  const kindOf = (text) => (MISSED_RE.test(text) ? "missed" : CALL_RE.test(text) ? "call" : "message");
 
   function emit(name, body, via, extra) {
     lastNotifyAt = Date.now();
-    post(Object.assign({ type: "notify", kind: kindOf(name + " " + body), name: clean(name, 80), body: clean(body), via }, extra || {}));
+    // Ordinary conversation previews are never evidence of a live incoming call.
+    name = clean(name, 80);
+    body = clean(body);
+    const web = via === "web" || via === "sw";
+    const kind = MISSED_RE.test(body) || web && MISSED_RE.test(name) ? "missed"
+      : web && (CALL_RE.test(name) || CALL_RE.test(body)) ? "call" : "message";
+    const text = name + " " + body;
+    const video = /\bvideo\b/i.test(text) ? true : /\b(audio|voice)\b/i.test(text) ? false : undefined;
+    post(Object.assign({ type: "notify", kind, name, body, via, video }, extra || {}));
   }
 
   // ---------------------------------------------------------------- 1. Web Notification bridge
@@ -239,6 +300,8 @@
         }, 500);
       }
     } catch (_) {}
+    // The hidden watcher tab never makes sound (autoplay is allowed app-wide for Notes songs).
+    if (ROLE === "watcher") { try { this.muted = true; } catch (_) {} }
     return origPlay.apply(this, arguments);
   };
   const origPause = HTMLMediaElement.prototype.pause;
@@ -297,6 +360,8 @@
       const r = el.getBoundingClientRect();
       if (r.width < 160 || r.height < 44 || r.height > 110) continue;
       if (!el.querySelector("img")) continue;
+      // Rows in a dialog (e.g. the Notes song picker) aren't chats.
+      if (el.closest('[role="dialog"], dialog')) continue;
       const info = rowInfo(el);
       const key = info && info.name + "\u0000" + info.preview;
       if (!info || !info.name || info.name.length > 60 || SKIP_NAMES.test(info.name) || seen.has(key)) continue;
@@ -402,6 +467,433 @@
     } finally { avatarBusy = false; }
   }
 
+  // Instagram Notes row (the avatars with little note bubbles above the inbox). We read it only
+  // on the inbox and mirror it into Treogram's sidebar. Instagram builds it as a <ul> whose <li>
+  // items each hold one [role=button]: bubble lines, then the person's name ("Your note" for you).
+  // A note with a song shows a sound-wave icon and its lines are: song, artist, [text], name.
+  const NOTE_SELF = /^your note$/i;
+  const NOTE_PLACEHOLDER = /^(what['’]?s new|share a thought|drop a song|add a note|leave a note|new note|note|your note)\s*[.…?]*$/i;
+  const NOTE_MUSIC_RE = /sound ?waves?|\b(music|song|equali[sz]er)\b/i;
+
+  // Instagram keeps an off-screen copy of the inbox. Prefer the visible row and
+  // avoid walking every div and span in long conversations on each mutation.
+  function notesTray() {
+    let fallback = null;
+    for (const n of document.querySelectorAll('ul [role="button"], ul button, [role="list"] [role="button"], [role="list"] button')) {
+      const item = n.closest('li,[role="listitem"]') || n;
+      if (!NOTE_SELF.test((n.getAttribute("aria-label") || "").trim()) &&
+          (!/your note\s*$/i.test(item.textContent || "") || !/(^|\n)\s*your note\s*$/i.test(item.innerText || ""))) continue;
+      const ul = n.closest('ul, [role="list"]');
+      if (ul.closest('[role="dialog"]') || !ul.getClientRects().length) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight) return ul;
+      fallback = fallback || ul;
+    }
+    return fallback;
+  }
+  window.__treoNotesTray = notesTray;
+  function isMusicNote(item) {
+    for (const n of item.querySelectorAll("svg")) {
+      if (NOTE_MUSIC_RE.test((n.getAttribute("aria-label") || "") + " " + (n.querySelector("title")?.textContent || ""))) return true;
+    }
+    return !!item.querySelector("audio");
+  }
+  function readNote(item) {
+    const button = item.matches('button,[role="button"]') ? item : item.querySelector('button,[role="button"]');
+    if (!button) return null;
+    const lines = (item.innerText || "").split("\n").map((s) => s.trim())
+      .filter((s) => s && s !== "·" && s !== "•");
+    if (NOTE_SELF.test(button.getAttribute("aria-label") || "") && !NOTE_SELF.test(lines.at(-1))) lines.push("Your note");
+    if (!lines.length) return null;
+    const name = clean(lines[lines.length - 1], 40);
+    const you = NOTE_SELF.test(name);
+    const music = isMusicNote(item);
+    let body = lines.slice(0, -1);
+    if (you && body.length === 1 && NOTE_PLACEHOLDER.test(body[0])) body = [];
+    let text;
+    if (music && body.length >= 2) {
+      const song = `${body[0]} · ${body[1]}`;
+      text = body.length > 2 ? `${body.slice(2).join(" ")} — ${song}` : song;
+    } else text = body.join(" ");
+    const img = item.querySelector("img");
+    const src = img && /^https:\/\//.test(img.currentSrc || img.src) ? (img.currentSrc || img.src) : "";
+    return { name: you ? "Your note" : name, text: clean(text, 120), you, img: src, music, button };
+  }
+  const noteItems = () => Array.from(notesTray()?.children || [], readNote).filter(Boolean);
+  window.__treoNoteItems = noteItems;
+  // While a note is open, Instagram moves its text into the viewer, leaving only the name in
+  // the row: keep the last text we read so the note doesn't drop out of the sidebar.
+  const lastNoteText = new Map(); // name -> { text, music }
+  function openNoteDialog(name, dialogs = document.querySelectorAll('dialog[open],[role="dialog"]')) {
+    for (const d of dialogs) {
+      if (!d.getClientRects().length) continue;
+      if ((d.innerText || "").split("\n").some((l) => l.trim() === name)) return d;
+    }
+    return null;
+  }
+  function scanNotes() {
+    if (!/^\/direct\/inbox\/?$/.test(location.pathname)) return; // the row lives only on the inbox
+    const tray = notesTray();
+    if (!tray) return; // not loaded yet — leave the last snapshot in place
+    const items = [], seen = new Set(), previous = new Map(lastNoteText);
+    const dialogs = document.querySelectorAll('dialog[open],[role="dialog"]');
+    lastNoteText.clear();
+    for (const li of tray.children) {
+      const info = readNote(li);
+      if (!info || !info.name) continue;
+      if (!info.you) {
+        const d = openNoteDialog(info.name, dialogs);
+        if (!info.text) {
+          const prev = previous.get(info.name);
+          if (!prev || !d) continue;
+          Object.assign(info, prev);
+        }
+        lastNoteText.set(info.name, { text: info.text, music: info.music });
+        info.playing = !!(d && Array.from(d.querySelectorAll("audio")).some((m) => !m.paused));
+      }
+      const key = info.you ? "\u0001you" : info.name + "\u0000" + info.text;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(info);
+    }
+    items.sort((a, b) => (b.you ? 1 : 0) - (a.you ? 1 : 0)); // stable: Instagram's order otherwise
+    shareNotes(items.slice(0, 14));
+  }
+  // Media playing/stopping doesn't change the page, so rescan on those events too.
+  ["play", "pause", "ended", "emptied"].forEach((t) => document.addEventListener(t, () => { try { scanNotes(); } catch (_) {} }, true));
+
+  // Stop a note's song: close Instagram's note viewer (Escape is how Instagram closes it).
+  window.__treoCloseNote = () => {
+    try {
+      for (const [name, note] of lastNoteText) {
+        const dialog = note.music && openNoteDialog(name);
+        const playing = dialog && Array.from(dialog.querySelectorAll("audio")).find((m) => !m.paused);
+        if (!playing) continue;
+        playing.pause();
+        escapeKey(dialog);
+        setTimeout(() => { try { scanNotes(); } catch (_) {} }, 400);
+        break;
+      }
+    } catch (_) {}
+  };
+
+  const noteAvatars = new Map(); // img src -> data: URL (or "" once attempted)
+  let lastNotesJson = "", noteAvatarBusy = false;
+  function shareNotes(items) {
+    const list = items.map((it) => ({
+      name: it.name, text: it.text, you: !!it.you, music: !!it.music, playing: !!it.playing,
+      avatar: it.img ? noteAvatars.get(it.img) || "" : "",
+    }));
+    const json = JSON.stringify(list);
+    if (json !== lastNotesJson) { lastNotesJson = json; post({ type: "notes", items: list }); }
+    if (noteAvatarBusy) return;
+    const missing = items.filter((it) => it.img && !noteAvatars.has(it.img));
+    if (!missing.length) return;
+    noteAvatarBusy = true;
+    (async () => {
+      for (const it of missing) {
+        if (noteAvatars.size >= 64) noteAvatars.delete(noteAvatars.keys().next().value);
+        noteAvatars.set(it.img, await toDataUrl(it.img));
+      }
+      noteAvatarBusy = false;
+      scanNotes(); // Don't replay stale note text when an avatar arrives late.
+    })();
+  }
+
+  // ---------------------------------------------------------------- 3b. Note editor (driven by the sidebar)
+  // The sidebar edits your note without showing Instagram's full-page editor: this tab (normally
+  // the hidden one) drives Instagram's own editor — text box, "Add song" picker, Share — and
+  // reports what it sees with { type: "noteEdit" } messages. Instagram does the posting.
+  const NE_PROMPT = /^(share a thought|what['’]?s new|leave a note|add a note|your note)[.?\s…]*$/i;
+  const NE_NEW = /^(leave a new note|new note|change note|edit note|update note|replace note)$/i;
+  const NE = { queue: Promise.resolve(), rows: [], seq: 0, editor: null, picker: null };
+  const sleep = (t) => new Promise((r) => setTimeout(r, t));
+  const shown = (n) => !!n && n.isConnected && n.getClientRects().length > 0;
+  async function until(fn, ms = 5000) {
+    const end = Date.now() + ms;
+    for (;;) {
+      let v = null;
+      try { v = fn(); } catch (_) {}
+      if (v) return v;
+      if (Date.now() > end) return null;
+      await sleep(120);
+    }
+  }
+  function neEditor() {
+    if (!/^\/direct\/inbox\/?$/.test(location.pathname)) return null;
+    for (const e of document.querySelectorAll('[contenteditable][role="textbox"], textarea, input[type="text"]')) {
+      if (e.readOnly || e.disabled || (!e.isContentEditable && e.hasAttribute("contenteditable")) || !shown(e)) continue;
+      if (["aria-label", "placeholder", "aria-placeholder"].some((a) => NE_PROMPT.test((e.getAttribute(a) || "").trim()))) return e;
+    }
+    return null;
+  }
+  const neText = (ed) => String((ed.value ?? ed.innerText) || "").trim();
+  const neButton = (panel, re) => panel && Array.from(panel.querySelectorAll('button, [role="button"]')).find((b) =>
+    shown(b) && [b.innerText, b.getAttribute("aria-label"), b.querySelector("svg")?.getAttribute("aria-label")].some((s) => s && re.test(s.trim())));
+  const neShare = (panel) => neButton(panel, /^share$/i);
+  const neRemove = (panel) => neButton(panel, /^remove (song|music)$/i);
+  function nePanel(ed) {
+    let box = ed;
+    for (let i = 0; i < 16 && box && box.parentElement && box.parentElement !== document.body; i++) {
+      box = box.parentElement;
+      if (neShare(box) && (neButton(box, /^close$/i) || box.matches('dialog,[role="dialog"]'))) return box;
+    }
+    return null;
+  }
+  function neSearchInput() {
+    return Array.from(document.querySelectorAll("input[aria-label], input[placeholder]"))
+      .find((i) => /search music/i.test(i.getAttribute("aria-label") || i.getAttribute("placeholder") || "") && shown(i)) || null;
+  }
+  // The song attached in the editor: the sound-wave icon's block (title, artist).
+  function neSong(panel, ed) {
+    if (!neRemove(panel)) return null;
+    for (const t of panel.querySelectorAll("svg title")) {
+      if (!/sound ?waves?/i.test(t.textContent || "")) continue;
+      let box = t.parentElement;
+      // The song block shares a container with the text box; song and artist come first.
+      for (let i = 0; i < 6 && box && box !== panel; i++, box = box.parentElement) {
+        const typed = ed ? clean(neText(ed), 200) : "";
+        const lines = (box.innerText || "").split("\n").map((l) => l.trim())
+          .filter((l) => l && l !== typed && !NE_PROMPT.test(l));
+        if (lines.length >= 2) return { title: clean(lines[0], 80), artist: clean(lines[1], 80) };
+      }
+    }
+    return { title: "Song", artist: "" };
+  }
+  // A real press: Instagram's song rows ignore a bare click().
+  function press(el) {
+    const b = el.getBoundingClientRect();
+    const x = b.left + Math.min(60, b.width / 2), y = b.top + b.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const target = hit && el.contains(hit) ? hit : el;
+    const o = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true, view: window };
+    target.dispatchEvent(new PointerEvent("pointerover", o));
+    target.dispatchEvent(new PointerEvent("pointerdown", Object.assign({}, o, { buttons: 1 })));
+    target.dispatchEvent(new MouseEvent("mousedown", Object.assign({}, o, { buttons: 1 })));
+    target.dispatchEvent(new PointerEvent("pointerup", o));
+    target.dispatchEvent(new MouseEvent("mouseup", o));
+    target.dispatchEvent(new MouseEvent("click", o));
+  }
+  function escapeKey(target) {
+    (target || document).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
+  }
+  function neState(extra) {
+    const ed = neEditor(), panel = ed && nePanel(ed);
+    const audience = panel && Array.from(panel.querySelectorAll('button,[role="button"]'))
+      .filter(shown).flatMap((b) => [b.innerText, b.getAttribute("aria-label")])
+      .map((s) => clean(s, 80)).find((t) => /^(?:shared? with[:\s]+)?(close friends|friends|followers you follow back|mutual followers)$/i.test(t));
+    return Object.assign({
+      open: !!panel,
+      text: ed ? neText(ed).slice(0, 200) : "",
+      song: panel ? neSong(panel, ed) : null,
+      audience: audience ? clean(audience, 80) : "",
+    }, extra || {});
+  }
+  const nePost = (cmd, o) => post(Object.assign({ type: "noteEdit", request: cmd.request }, o));
+
+  async function neOpen(cmd) {
+    let ed = neEditor();
+    if (ed && NE.editor === ed && nePanel(ed)) return ed;
+    if (ed) throw new Error("Finish the note already open in Instagram.");
+    if (!/^\/direct\/inbox\/?$/.test(location.pathname)) throw new Error("Instagram is still loading Messages — try again in a moment");
+    const btn = await until(() => noteItems().find((n) => n.you)?.button, 3000);
+    if (cmd.seq !== NE.seq) return;
+    if (!btn) throw new Error("Instagram hasn’t shown Notes in your inbox. Try the mobile app.");
+    if (Array.from(document.querySelectorAll('dialog[open],[role="dialog"]')).some(shown)) throw new Error("Close the open dialog in Messages first.");
+    btn.click();
+    let triedAgain = false;
+    ed = await until(() => {
+      const e = neEditor();
+      if (e && nePanel(e)) return e;
+      // With a note already up, Instagram first shows it with a "Leave a new note" style button.
+      const again = Array.from(document.querySelectorAll('[role="dialog"] [role="button"], [role="dialog"] button'))
+        .find((b) => shown(b) && NE_NEW.test((b.innerText || b.getAttribute("aria-label") || "").trim()));
+      if (again && !triedAgain && cmd.seq === NE.seq) { triedAgain = true; again.click(); }
+      return null;
+    }, 6000);
+    if (!ed) throw new Error("Instagram didn't open its note editor — try again");
+    NE.editor = ed;
+    return ed;
+  }
+  async function neOpenPicker(ed) {
+    let input = neSearchInput();
+    if (input && input === NE.picker) return input;
+    if (input || neEditor() !== ed) throw new Error("Reopen the note editor before choosing a song.");
+    const add = neButton(nePanel(ed), /^add (a )?(song|music)$/i);
+    if (!add) throw new Error("Instagram's Add song button isn't available");
+    add.click();
+    input = await until(neSearchInput, 5000);
+    if (!input) throw new Error("Instagram's song search didn't open");
+    NE.picker = input;
+    return input;
+  }
+  function neRows(input) {
+    const dlg = input.closest('dialog,[role="dialog"]') || nePanel(NE.editor);
+    if (!dlg) return [];
+    return Array.from(dlg.querySelectorAll('button,[role="button"]')).filter((r) => {
+      if (!shown(r) || !r.querySelector("img")) return false;
+      const h = r.getBoundingClientRect().height;
+      return h >= 40 && h <= 100 && /·/.test(r.innerText || "");
+    });
+  }
+  function rowInfoSong(r) {
+    const lines = (r.innerText || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    const meta = (lines[1] || "").split(" · ").map((x) => x.trim());
+    const dur = meta.length > 1 && /^\d+:\d\d$/.test(meta[meta.length - 1]) ? meta[meta.length - 1] : "";
+    const img = r.querySelector("img");
+    return { title: clean(lines[0], 80), artist: clean(meta[0], 80), dur, img: img ? img.currentSrc || img.src : "" };
+  }
+  const coverCache = new Map();
+  async function cover(src) {
+    if (!src || !/^https:\/\//.test(src)) return "";
+    if (!coverCache.has(src)) {
+      const data = await toDataUrl(src);
+      if (coverCache.size >= 64) coverCache.delete(coverCache.keys().next().value);
+      coverCache.set(src, data);
+    }
+    return coverCache.get(src) || "";
+  }
+  async function neSearch(cmd) {
+    const q = String(cmd.q || "");
+    const input = await neOpenPicker(NE.editor);
+    if (cmd.seq !== NE.seq) return;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    const before = neRows(input).map((r) => r.innerText).join("|");
+    const changed = input.value !== q;
+    if (input.value !== q) {
+      input.focus();
+      setter.call(input, q);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    // Wait for the list to settle (results arrive in a burst after typing).
+    let last = "", stable = 0;
+    for (let i = 0; i < 30 && stable < 3; i++) {
+      await sleep(150);
+      if (cmd.seq !== NE.seq) return; // a newer search replaced this one
+      const sig = neRows(input).map((r) => r.innerText).join("|");
+      if (changed && sig === before && i < 8) continue;
+      stable = sig && sig === last ? stable + 1 : 0;
+      last = sig;
+    }
+    NE.rows = neRows(input).slice(0, 12).map((node) => ({ node, label: node.innerText }));
+    const songs = NE.rows.map((r) => rowInfoSong(r.node));
+    const result = (covers) => nePost(cmd, { q, songs: songs.map((s, i) => ({ title: s.title, artist: s.artist, dur: s.dur, cover: covers[i] || "" })) });
+    result([]);
+    // Loading thumbnails should never delay the next command or replace a newer result.
+    Promise.all(songs.map((s) => cover(s.img))).then((covers) => {
+      if (cmd.seq === NE.seq && covers.some(Boolean)) result(covers);
+    }).catch(() => {});
+  }
+  async function nePick(i) {
+    const item = NE.rows[i], row = item?.node;
+    if (!row || !shown(row) || row.innerText !== item.label || !NE.picker || neSearchInput() !== NE.picker) throw new Error("That list changed — search again");
+    // Instagram's picker: the first click selects (and previews) a song, pressing the selected
+    // song again adds it to the note.
+    const selected = () => Array.from(row.querySelectorAll("svg title")).some((t) => /sound ?waves?/i.test(t.textContent || ""));
+    const added = () => { const e = neEditor(); return e && !neSearchInput() && neSong(nePanel(e), e) ? e : null; };
+    if (!selected()) { row.click(); await until(() => selected() || added(), 2500); }
+    if (!added() && shown(row) && neSearchInput()) press(row);
+    const ed = await until(added, 3000);
+    if (!ed) throw new Error("Instagram didn't add that song — try another");
+    NE.picker = null;
+    NE.editor = ed;
+    NE.rows = [];
+  }
+  async function neClosePicker() {
+    const input = neSearchInput();
+    if (!input || input !== NE.picker) return;
+    NE.picker = null;
+    escapeKey(input);
+    if (await until(() => !neSearchInput(), 1500)) return;
+    // Fallback: click outside the picker.
+    const dlg = input.closest('[role="dialog"]');
+    const ed = neEditor();
+    if (dlg && ed && ed === NE.editor) press(ed);
+    if (!await until(() => !neSearchInput(), 1500)) throw new Error("Instagram’s song picker is still open.");
+  }
+  function setNoteText(ed, text) {
+    ed.focus();
+    if (!ed.isContentEditable) {
+      const proto = ed.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(ed, text);
+      ed.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    const sel = window.getSelection();
+    sel.selectAllChildren(ed);
+    if (text) document.execCommand("insertText", false, text);
+    else document.execCommand("delete");
+  }
+  async function neShareNote(cmd) {
+    const text = String(cmd.text || "").trim();
+    if (Array.from(text).length > 60 || (!text && !cmd.song)) throw new Error("Use up to 60 characters or add a song.");
+    const ed = neEditor();
+    if (!ed || ed !== NE.editor || neSearchInput()) throw new Error("Reopen the editor before sharing.");
+    if (neText(ed) !== text) setNoteText(ed, text);
+    await sleep(300);
+    if (cmd.seq !== NE.seq) return;
+    if (neEditor() !== ed || neText(ed) !== text) throw new Error("Instagram didn’t accept that text. Try a shorter note.");
+    const state = neState();
+    if (!state.audience || state.audience !== cmd.audience) throw new Error("Check your audience in Instagram before sharing.");
+    if ((state.song?.title || "") !== cmd.song) throw new Error("The selected song changed. Review it first.");
+    const share = neShare(nePanel(ed));
+    if (!share || share.matches(':disabled,[aria-disabled="true"]')) throw new Error("Instagram hasn’t enabled Share.");
+    const mine = () => noteItems().find((n) => n.you);
+    const before = mine()?.text;
+    share.click();
+    const confirmed = await until(() => {
+      if (neEditor()) return false;
+      const updated = mine();
+      if (!updated || updated.text === before || updated.music !== !!cmd.song) return false;
+      const expected = clean(text, 120);
+      return cmd.song ? updated.text.includes(cmd.song) && updated.text.startsWith(expected) : updated.text === expected;
+    }, 8000);
+    if (!confirmed) throw new Error("Couldn’t confirm sharing. Check your note in Messages before trying again.");
+    NE.editor = null;
+    nePost(cmd, { shared: true, open: false });
+    scanNotes();
+  }
+  async function neClose() {
+    if (!NE.editor) return;
+    await neClosePicker();
+    const ed = neEditor();
+    if (ed && ed === NE.editor) {
+      const close = neButton(nePanel(ed), /^close$/i);
+      if (close) close.click();
+      else escapeKey(ed);
+      await until(() => !neEditor(), 2000);
+    }
+    NE.editor = null;
+    NE.rows = [];
+  }
+
+  async function neRun(cmd) {
+    const op = cmd && cmd.op;
+    try {
+      if (op === "close") { await neClose(); return; }
+      if (cmd.seq !== NE.seq) return;
+      if (op === "open") { await neOpen(cmd); if (cmd.seq === NE.seq) nePost(cmd, neState({ ready: true })); }
+      else if (!NE.editor) throw new Error("Reopen the note editor first.");
+      else if (op === "search") await neSearch(cmd);
+      else if (op === "pick") { await nePick(cmd.i | 0); nePost(cmd, neState({ picked: true })); }
+      else if (op === "closePicker") { await neClosePicker(); NE.rows = []; nePost(cmd, neState()); }
+      else if (op === "removeSong") {
+        const rm = neRemove(nePanel(NE.editor));
+        if (rm) rm.click();
+        if (!await until(() => { const e = neEditor(); return e && !neSong(nePanel(e), e); }, 2000)) throw new Error("Instagram didn’t remove the song.");
+        nePost(cmd, neState());
+      }
+      else if (op === "share") await neShareNote(cmd);
+    } catch (e) {
+      nePost(cmd, neState({ error: clean(e && e.message, 160) || "Something went wrong" }));
+    }
+  }
+  window.__treoNoteEdit = (cmd) => {
+    if (!cmd || typeof cmd !== "object") return;
+    const next = { ...cmd, seq: ++NE.seq };
+    NE.queue = NE.queue.then(() => neRun(next)).catch(() => {});
+  };
+
   // ---------------------------------------------------------------- 4. Page state reporting
   function chatGuess() {
     if (!/^\/direct\/t\//.test(location.pathname)) return "";
@@ -427,7 +919,8 @@
   // "Messages" bubble, and close the gap Instagram leaves for the menu.
   // Nothing is removed: elements get a marker attribute, and the toggle puts them back.
   const HIDE = "data-treo-hide", NOGAP = "data-treo-nogap", OFF = "data-treo-off";
-  let hideNav = window.__TREO_HIDE_NAV !== false;
+  const cachedHideNav = readJson(LOOK_KEY)?.hideNav;
+  let hideNav = typeof cachedHideNav === "boolean" ? cachedHideNav : window.__TREO_HIDE_NAV !== false;
   let navWidth = 0, profilePath = "";
   const RESERVED = /^\/(explore|reels|direct|accounts|stories|p|reel|notifications|emails|about|legal|developer)\//;
 
@@ -579,16 +1072,17 @@
     return "";
   }
 
-  let lastHref = "", lastChat = "", lastLogged = null, lastCount = null, lastTheme = "", lastProfile = "";
+  let lastHref = "", lastChat = "", lastLogged = null, lastCount = null, lastTheme = "", lastProfile = "", lastTitle = "";
   function report() {
     const chat = ROLE === "main" ? chatGuess() : "";
     const li = loggedIn();
     const theme = ROLE === "main" ? pageTheme() : "";
+    const title = ROLE === "main" ? clean(document.title, 120) : "";
     if (ROLE === "main" && !profilePath) profilePath = findProfile(document);
     if (ROLE === "main" && lastHref && location.href !== lastHref) setTimeout(() => { try { layoutReport(); } catch (_) {} }, 3000);
-    if (location.href !== lastHref || chat !== lastChat || li !== lastLogged || theme !== lastTheme || profilePath !== lastProfile) {
-      lastHref = location.href; lastChat = chat; lastLogged = li; lastTheme = theme; lastProfile = profilePath;
-      post({ type: "page", path: location.pathname, chat, loggedIn: li, theme, profile: profilePath });
+    if (location.href !== lastHref || chat !== lastChat || li !== lastLogged || theme !== lastTheme || profilePath !== lastProfile || title !== lastTitle) {
+      lastHref = location.href; lastChat = chat; lastLogged = li; lastTheme = theme; lastProfile = profilePath; lastTitle = title;
+      post({ type: "page", path: location.pathname, chat, loggedIn: li, theme, profile: profilePath, title });
     }
     if (ROLE === "watcher") {
       // Fallback when we can't tell who it was: the tab title's unread count went up.
@@ -610,14 +1104,19 @@
   }
 
   // Open a chat picked in Treogram's sidebar by clicking its row in Instagram's (moved) list.
+  let chatRequest = 0;
   window.__treoOpenChat = async (name, preview) => {
+    const request = ++chatRequest;
     if (!/^\/direct\//.test(location.pathname)) window.__treoGo("/direct/inbox/");
     for (let i = 0; i < 60; i++) {
+      if (request !== chatRequest || !/^\/direct\//.test(location.pathname)) return false;
       const rows = collectRows();
-      const row = rows.find((r) => r.name === name && r.preview === preview) || rows.find((r) => r.name === name);
+      const matches = rows.filter(r => r.name === name);
+      const row = matches.length === 1 ? matches[0] : preview && matches.find(r => r.preview === preview);
       if (row) { (row.el.querySelector("img") || row.el).click(); return true; }
       await new Promise((res) => setTimeout(res, 200));
     }
+    if (request === chatRequest) window.__treoToast?.("Couldn’t find that conversation. Try searching Messages.");
     return false;
   };
 
@@ -641,6 +1140,7 @@
     try { scanCall(); } catch (_) {}
     // Both tabs watch the chat list: the hidden one always, the visible one on Messages pages.
     try { scanInbox(); } catch (_) {}
+    try { scanNotes(); } catch (_) {}
     try { if (ROLE === "main") applyLayout(); } catch (_) {}
     try { keepTheme(); } catch (_) {}
     try { report(); } catch (_) {}
