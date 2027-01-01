@@ -23,6 +23,12 @@ pub const MESSAGE_SOUNDS: &[(&str, &str)] = &[
     ("marimba", "Marimba"),
     ("glass", "Glass"),
     ("pluck", "Pluck"),
+    ("wood", "Wood tap"),
+    ("cork", "Cork"),
+    ("paper", "Paper flick"),
+    ("halo", "Halo"),
+    ("sonar", "Sonar"),
+    ("tick", "Key click"),
     ("none", "No sound"),
 ];
 
@@ -31,6 +37,10 @@ pub const CALL_SOUNDS: &[(&str, &str)] = &[
     ("ring-marimba", "Marimba ring"),
     ("ring-pulse", "Pulse"),
     ("ring-dream", "Dream"),
+    ("ring-harbor", "Harbor"),
+    ("ring-orbit", "Orbit"),
+    ("ring-switchboard", "Switchboard"),
+    ("ring-knock", "Knock"),
     ("none", "No sound"),
 ];
 
@@ -179,6 +189,25 @@ fn sweep(out: &mut [f32], start: f32, f0: f32, f1: f32, glide: f32, tau: f32, le
     }
 }
 
+/// A short band of noise for the edge of a paper flick or a switch closing.
+/// The same seed on every render keeps previews identical to the cached sound.
+fn rustle(out: &mut [f32], start: f32, tau: f32, level: f32) {
+    let mut seed = 42u32;
+    let (mut low, mut high) = (0.0, 0.0);
+    let offset = (start * RATE as f32) as usize;
+    for (i, sample) in out.iter_mut().skip(offset).enumerate() {
+        let t = i as f32 / RATE as f32;
+        if t > tau * 7.0 {
+            break;
+        }
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let noise = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        low += 0.09 * (noise - low);
+        high += 0.48 * (noise - high);
+        *sample += level * (high - low) * (t / 0.004).min(1.0) * (-t / tau).exp();
+    }
+}
+
 /// Karplus–Strong plucked string.
 fn pluck(out: &mut [f32], start: f32, freq: f32, level: f32, seed: u32) {
     let s0 = (start * RATE as f32) as usize;
@@ -278,6 +307,49 @@ fn synth(id: &str) -> Option<Vec<f32>> {
             pluck(&mut b, 0.1, 659.25, 0.8, 11);
             finish(b, 0.28)
         }
+        "wood" => {
+            let mut b = buf(0.28);
+            note(&mut b, 0.005, 364.0, MARIMBA, 0.036, 1.0);
+            note(&mut b, 0.005, 1098.0, SOFT, 0.014, 0.52);
+            finish(b, 0.3)
+        }
+        "cork" => {
+            let mut b = buf(0.34);
+            sweep(&mut b, 0.004, 196.0, 1120.0, 0.042, 0.037, 0.9);
+            note(&mut b, 0.032, 274.0, SOFT, 0.04, 0.55);
+            finish(b, 0.28)
+        }
+        "paper" => {
+            let mut b = buf(0.36);
+            rustle(&mut b, 0.0, 0.036, 0.55);
+            rustle(&mut b, 0.075, 0.025, 1.0);
+            sweep(&mut b, 0.074, 606.0, 243.0, 0.043, 0.036, 0.4);
+            finish(b, 0.26)
+        }
+        "halo" => {
+            let mut b = buf(1.0);
+            // Two nearly identical tones create a soft shimmer as they drift out of phase.
+            for f in [492.0, 495.0] {
+                note_a(&mut b, 0.0, f, SOFT, 0.24, 0.8, 0.062);
+            }
+            finish(b, 0.24)
+        }
+        "sonar" => {
+            let mut b = buf(0.88);
+            for (start, gain) in [(0.0, 1.0), (0.16, 0.43), (0.32, 0.17)] {
+                sweep(&mut b, start, 1370.0, 1060.0, 0.025, 0.072, gain);
+            }
+            finish(b, 0.24)
+        }
+        "tick" => {
+            let mut b = buf(0.18);
+            // The press and spring return of a small mechanical switch.
+            for (start, gain) in [(0.008, 1.0), (0.063, 0.55)] {
+                rustle(&mut b, start, 0.008, gain);
+                note(&mut b, start, 695.0, GLASS, 0.013, gain * 0.57);
+            }
+            finish(b, 0.3)
+        }
         // ── ringtones (one loop of the pattern, ending in silence) ──
         "ring-soft" => {
             let mut b = buf(2.6);
@@ -314,6 +386,42 @@ fn synth(id: &str) -> Option<Vec<f32>> {
                 note_a(&mut b, i as f32 * 0.22, *f, GLASS, 0.45, 0.9, 0.015);
             }
             finish(b, 0.26)
+        }
+        "ring-harbor" => {
+            let mut b = buf(3.2);
+            for start in [0.0, 0.89] {
+                note_a(&mut b, start, 329.0, BELL, 0.24, 1.0, 0.085);
+                note_a(&mut b, start, 334.0, SOFT, 0.2, 0.7, 0.1);
+            }
+            finish(b, 0.29)
+        }
+        "ring-orbit" => {
+            let mut b = buf(2.7);
+            for start in [0.0, 0.36, 0.72] {
+                sweep(&mut b, start, 430.0, 910.0, 0.16, 0.135, 0.86);
+                sweep(&mut b, start + 0.16, 910.0, 430.0, 0.16, 0.095, 0.52);
+            }
+            finish(b, 0.27)
+        }
+        "ring-switchboard" => {
+            let mut b = buf(2.9);
+            // Two bursts of a vibrating bell clapper.
+            for start in [0.0, 0.81] {
+                for strike in 0..6 {
+                    let t = start + strike as f32 * 0.07;
+                    note(&mut b, t, 818.0, GLASS, 0.104, 1.0);
+                    note(&mut b, t + 0.018, 844.0, BELL, 0.08, 0.48);
+                }
+            }
+            finish(b, 0.26)
+        }
+        "ring-knock" => {
+            let mut b = buf(2.4);
+            for (start, gain) in [(0.0, 1.0), (0.17, 0.76), (0.61, 1.0), (0.78, 0.76)] {
+                note(&mut b, start, 242.0, MARIMBA, 0.084, gain);
+                sweep(&mut b, start, 710.0, 365.0, 0.035, 0.046, 0.6 * gain);
+            }
+            finish(b, 0.32)
         }
         _ => return None,
     })
@@ -400,6 +508,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sound_choices_round_trip_through_preferences() {
+        let mut cfg = crate::config::Config::default();
+        let mut ids = std::collections::HashSet::new();
+        for (options, call) in [(MESSAGE_SOUNDS, false), (CALL_SOUNDS, true)] {
+            assert_eq!(options.last(), Some(&("none", "No sound")));
+            for &(id, label) in options {
+                assert!(!label.is_empty());
+                assert!(id == "none" || ids.insert(id), "duplicate sound {id}");
+                if call {
+                    cfg.sound_call = id.into();
+                } else {
+                    cfg.sound_message = id.into();
+                    cfg.sound_priority = id.into();
+                    cfg.sound_missed = id.into();
+                }
+                let json = serde_json::to_string(&cfg).unwrap();
+                let mut restored: crate::config::Config = serde_json::from_str(&json).unwrap();
+                restored.sanitize();
+                assert_eq!(restored.sound_message, cfg.sound_message);
+                assert_eq!(restored.sound_priority, cfg.sound_priority);
+                assert_eq!(restored.sound_missed, cfg.sound_missed);
+                assert_eq!(restored.sound_call, cfg.sound_call);
+            }
+        }
+        assert!(synth("none").is_none());
+        assert!(synth("unknown").is_none());
+    }
+
+    #[test]
+    fn new_rings_have_audible_bursts_and_a_quiet_loop_boundary() {
+        for id in ["ring-harbor", "ring-orbit", "ring-switchboard", "ring-knock"] {
+            let samples = synth(id).unwrap();
+            let half_second = RATE as usize / 2;
+            assert!(samples.len() >= 4 * half_second);
+            for burst in samples.chunks_exact(half_second).take(2) {
+                assert!(burst.iter().any(|v| v.abs() > 0.12), "weak ring burst for {id}");
+            }
+            assert!(samples[samples.len() - half_second..].iter().all(|&v| v == 0.0), "{id}");
+        }
+    }
+
+    #[test]
     fn bundled_bell_is_volume_matched() {
         let path = std::env::temp_dir().join("treogram-test-bell.wav");
         write_bundled(&path, BELL_WAV, 0.32).expect("bell converts");
@@ -427,6 +577,11 @@ mod tests {
                 continue;
             }
             let s = synth(id).unwrap_or_else(|| panic!("{id} missing"));
+            assert!(s.iter().all(|v| v.is_finite()), "{id}");
+            assert_eq!((s.first(), s.last()), (Some(&0.0), Some(&0.0)), "{id}");
+            if is_message_sound(id) {
+                assert!(s.len() < 2 * RATE as usize, "long text sound {id}");
+            }
             let peak = s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
             assert!(peak > 0.1 && peak <= 0.33, "{id} peak {peak}");
         }

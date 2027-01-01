@@ -10,12 +10,18 @@ Treogram displays Instagram's website in WebView2. Sign-in happens on Instagram 
 | --- | --- |
 | Resize the sidebar | Drag the inside edge on either side. Double-click to reset. With the divider focused, use the arrow keys or Shift + arrow keys. |
 | Simplify the sidebar | Click the panel icon or press `Ctrl+B`. In **Settings → Appearance**, choose the side, width, Notes, feed shortcut and chat filter. |
-| Filter posts | **Tools → Tune feed & blocks** or `Ctrl+Alt+F` |
+| Filter posts | **Your feed → AI content** at the top of the sidebar or `Ctrl+Alt+F` |
+| Change an alert | **Settings → Sounds**. Use the play button to preview a sound. |
+| Continue a DM on mobile | Open a chat and select **Open on phone** to scan a local QR code. |
 | Review alerts | Click the bell or moon, or press `Ctrl+Alt+N`. Right-click a sender to mute their alerts. |
 | Open the assistant | **Tools → AI tools & Meta** or `Ctrl+Alt+A` |
 | Save an available post | Click the download icon on a post or video. Right-click downloads can be enabled in **Settings → Messaging**. |
 
 ## Feed controls
+
+On Reels, **Super like**, **Super dislike**, **Download** and **Your feed** follow the current video in a side strip. On shorter videos they form a horizontal row. For regular feed videos, move the pointer over the video to bring these controls above the playback bar. Set the volume once to limit autoplay volume for the rest of the session. New muted clips stay muted.
+
+The **AI content** filter looks for explicit disclosures such as Instagram's AI info label or a creator's #aigenerated tag. **Human only** hides disclosed posts. **Less AI** hides about four in five of them. **AI + human** shows both groups. **More AI** highlights disclosures and reduces unmarked posts. **AI only** hides unmarked posts. Disclosures can include edits, and an unmarked post may still use AI. No media is sent to a classifier. Use **Show once** on a filtered card to see it without changing the filter.
 
 Super Like highlights other loaded posts with similar topics or the same creator. At Strong, about two thirds of unrelated posts with readable text collapse. Choose Balanced for a lighter effect or Highlight only to preserve variety. Super Dislike collapses that post and leaves roughly one in ten similar posts visible. Undo individual votes under **Recent feedback**.
 
@@ -43,6 +49,7 @@ Each export supports up to 20 loaded items and 128 MiB of source media. Streamin
 - Native pop-ups for messages, calls and missed calls, plus typing bubbles. The notification center shows up to 50 alerts from this session, filterable by calls and hearted people. Turn off message text or history in **Settings → Notifications**.
 - A hidden "watcher" tab keeps alerts working while you browse Reels or the app sits in the tray.
 - "Hearts" for people who always get through. Do not disturb, quiet hours, muted chats and muted keywords.
+- Choose from 15 message effects and eight call alerts, including Wood tap, Paper flick, Halo, Orbit and Knock. Texts, hearted texts, incoming calls and missed calls have independent settings.
 - Pinned chats with unread badges, and drafts that are kept per chat.
 
 **Navigation**
@@ -79,7 +86,8 @@ Each export supports up to 20 loaded items and 128 MiB of source media. Streamin
 ## Instagram feature availability
 
 - Treogram uses the message replies, reactions, editing, pinning, group controls, media attachments, voice messages, Notes, and profile controls that Instagram exposes to your account on the web.
-- Some things Instagram only does in its phone app. From a conversation, **Ctrl+K → Copy chat link for phone** copies that conversation's link so you can pick it up in the official Instagram app.
+- Instagram reserves [view-once and replay media for the mobile app](https://about.fb.com/news/2024/10/instagram-campaign-protect-teens-sextortion-scams/). In a chat, select **Open on phone**, scan the QR code and open Instagram with the same account. The QR contains only the conversation link. Opening it leaves the choice to view the message to you. If the phone opens a browser, find the conversation in the Instagram app. **Ctrl+K → Copy chat link for phone** is also available.
+- **Your note → Add a song** brings Instagram's music picker into view. Copy your draft first if you want to paste it into Instagram's editor. **Search here** keeps you in the sidebar when the background editor supports it. Select a friend's Note to open Instagram's viewer.
 - Select **Your note** above Chats to write a draft of up to 60 characters, add emoji or use Instagram's song picker when available. Verify the audience, then choose **Share** or press `Ctrl+Enter`. Treogram checks the audience again and looks for confirmation in the Notes tray. If confirmation is unclear, check Instagram before retrying. A friend's Note opens Instagram's viewer for supported replies and reactions.
 - Notes depend on the English web controls available to your account. If the editor, audience or music controls are unavailable, copy your draft and use Instagram's own editor. Colors and some mobile features may require the phone app.
 - Treogram adds Reels and video playback controls and shortcuts to web pages such as the Story archive and Edit profile. Mobile-only creation controls, voice waveform previews, customized Notes and chat nicknames depend on Instagram's web client.

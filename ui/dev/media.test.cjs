@@ -149,6 +149,36 @@ async function run(browser) {
 
   await video.hover();
   await bar.waitFor();
+  const volume = page.locator("input.volume");
+  const waitLevel = level => page.waitForFunction(expected => {
+    const v = document.querySelector("video");
+    return !v.muted && Math.abs(v.volume - expected) < .06;
+  }, level);
+  // Simulate a page canceling native range gestures and restoring its initial
+  // muted state during the first volumechange. This must work on the first press.
+  await page.evaluate(() => {
+    const v = document.querySelector("video");
+    window.addEventListener("pointerdown", e => e.preventDefault(), { capture: true, once: true });
+    v.addEventListener("volumechange", () => {
+      window.firstRequested = v.volume;
+      v.muted = true;
+      v.volume = 1;
+    }, { once: true });
+  });
+  await volume.click();
+  await page.waitForFunction(() => window.firstRequested !== undefined);
+  await waitLevel(.5);
+  assert.ok(Math.abs(await page.evaluate(() => window.firstRequested) - .5) < .06);
+  const chosen = await video.evaluate(v => v.volume);
+  // Keyboard volume, zero and mute/unmute must retain the last audible level.
+  await volume.press("ArrowUp");
+  assert.equal(await video.evaluate(v => v.volume), Math.round(chosen * 100 + 1) / 100);
+  await volume.press("Home");
+  assert.deepEqual(await video.evaluate(v => [v.volume, v.muted]), [0, true]);
+  await page.locator("[data-v=mute]").click();
+  await waitLevel(chosen);
+  await page.locator("[data-v=mute]").click();
+  assert.equal(await video.evaluate(v => v.muted), true);
   await page.keyboard.press("m");
   assert.equal(await video.evaluate(v => v.muted), false);
   await page.keyboard.press("m");
@@ -158,6 +188,40 @@ async function run(browser) {
   await page.locator("input.volume").click();
   assert.equal(await video.evaluate(v => v.muted), false);
   assert.ok(Math.abs(await video.evaluate(v => v.volume) - .5) < .08);
+  // A mounted clip inherits the cap but stays muted. An existing quieter
+  // setting must not be increased by merely loading or playing another video.
+  const caps = await page.evaluate(() => [1, .15, 0].map(level => {
+    const next = document.createElement("video");
+    next.muted = true; next.volume = level;
+    document.body.append(next);
+    next.dispatchEvent(new Event("loadedmetadata"));
+    next.remove();
+    return [next.volume, next.muted];
+  }));
+  assert.deepEqual(caps, [[await video.evaluate(v => v.volume), true], [.15, true], [0, true]]);
+  // A reused video element must not inherit a delayed unmute from a drag
+  // that started on an earlier Reel.
+  const slider = await volume.boundingBox();
+  await page.mouse.move(slider.x + slider.width * .3, slider.y + slider.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(slider.x + slider.width * .7, slider.y + slider.height / 2);
+  assert.ok(await video.evaluate(v => v.volume > .65));
+  const original = await video.evaluate(v => {
+    const old = v.src;
+    v.src = URL.createObjectURL(new Blob(["another clip"]));
+    v.muted = true;
+    return old;
+  });
+  await page.mouse.move(slider.x + slider.width * .8, slider.y + slider.height / 2);
+  await page.mouse.up();
+  await page.waitForTimeout(110);
+  assert.equal(await video.evaluate(v => v.muted), true);
+  await video.evaluate((v, src) => new Promise(resolve => {
+    URL.revokeObjectURL(v.src);
+    v.onloadedmetadata = resolve;
+    v.src = src;
+  }), original);
+  await video.hover();
   await page.locator("[data-v=speed]").click();
   assert.equal(await video.evaluate(v => v.playbackRate), 1.25);
   if (process.env.MEDIA_SHOTS) await page.screenshot({ path: path.join(process.env.MEDIA_SHOTS, "treo-player.png") });

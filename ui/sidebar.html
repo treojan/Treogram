@@ -186,7 +186,10 @@ kbd{font:500 10.5px/16px var(--font);padding:0 5px;border:1px solid var(--sep);b
 .nf .nsuggestion textarea{resize:none;padding:0;font:12px/16px var(--font);border:0;width:100%;color:var(--text);background:none}
 .nf .nsuggestion b{font-size:11px}
 .nf .pa .btn{flex:1;text-align:center;height:32px}
-.nadd{width:100%}
+.nadd{display:flex;gap:6px}
+.nf .nadd .btn{flex:1;text-align:center;height:32px}
+#noteMusicHint{display:block;margin:5px 2px 0;font-size:11px;color:var(--sub)}
+.nf .nadd .btn:first-child{flex:1.6}
 .nsearch{display:flex;gap:6px}
 .nlist{max-height:min(200px,32vh);overflow-y:auto;margin-top:6px;scrollbar-width:thin}
 .nrow,.nchip{width:100%;display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:max(calc(var(--radius) - 2px),0px);text-align:left}
@@ -374,7 +377,16 @@ html.hc :focus-visible{outline-width:3px}
 .tools{display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--hi);height:32px;border-radius:var(--radius);font-size:12px;font-weight:600}
 .tools:hover{background:var(--btn)}
 .feed-link{display:flex;align-items:center;gap:9px;color:var(--text);padding:9px 12px;border-radius:var(--radius);width:calc(100% - 20px);margin:8px 10px 0;font-weight:600}
+.feed-link{background:var(--btn);transition:background-color .16s ease-out}
 .feed-link:hover{background:var(--hi)}
+.feed-link small{font-size:11px;font-weight:500;color:var(--sub)}
+.feed-link svg:last-child{transition:transform .16s ease-out}
+.feed-link:hover svg:last-child{transform:translateX(2px)}
+.phone-transfer{padding:12px;max-width:254px;text-align:center;line-height:1.45}
+.phone-transfer strong{font-size:15px}
+.phone-transfer p{color:var(--sub);font-size:12px;margin:8px 0}
+.phone-transfer img{width:184px;max-width:100%;image-rendering:pixelated;display:block;margin:12px auto;border-radius:8px}
+.phone-transfer .btn{margin:4px}
 .feed-link svg:first-child{color:var(--accent)}
 .feed-link svg:last-child{margin-left:auto;color:var(--sub)}
 .notes-row:has(.note-wrap:only-child .unset){padding:6px 14px 10px}
@@ -485,6 +497,7 @@ const P = {
   open: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   pin: '<path d="M12 16.5V21M8.5 3.5h7l-1 5.5 3 3v2h-11v-2l3-3z"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  mobile: '<rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M11 18.5h2"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
 };
@@ -700,8 +713,10 @@ function viewFull() {
   }
   const isFeed = /^\/(?:$|explore(?:\/|$)|reels?(?:\/|$)|p\/)/.test(S.page.path);
   const tune = isFeed && !LK.messagesOnly && S.cfg.sidebar_tools !== false
-    ? `<button class="feed-link" data-cmd="feed" data-fk="feed">${ic("tune",19)}Tune feed${ic("fwd",15)}</button>` : "";
-  h += `</nav><div class="scroll" id="scroll">${tune}${secPinned()}${secChats()}</div>`;
+    ? `<button class="feed-link" data-cmd="feed" data-fk="feed">${ic("tune",19)}Your feed <small>AI filter &amp; blocks</small>${ic("fwd",15)}</button>` : "";
+  const phone = S.page.isThread && S.loggedIn !== false
+    ? `<button class="feed-link" data-cmd="phoneChat" data-fk="phoneChat" aria-haspopup="dialog" title="Open this conversation on your phone for view-once messages">${ic("mobile",19)}Open on phone${ic("fwd",15)}</button>` : "";
+  h += `</nav>${tune}${phone}<div class="scroll" id="scroll">${secPinned()}${secChats()}</div>`;
   h += updateBar() + footer();
   return h;
 }
@@ -915,7 +930,7 @@ function viewRail() {
   const u = S.update || {}, name = profileName();
   if (u.state === "ready") h += `<button class="rb upd-btn" data-cmd="installUpdate" data-fk="upd" ${tip(`Restart to update${u.version ? " to " + u.version : ""}`)}>${ic("download", 19)}</button>`;
   h += `${alertButton()}
-    <button class="rb" data-cmd="feed" data-fk="feed" ${tip("Tune feed")}>${ic("tune", 19)}</button>
+    ${S.page.isThread && S.loggedIn !== false ? `<button class="rb" data-cmd="phoneChat" data-fk="phoneChat" ${tip("Open on phone")}>${ic("mobile",19)}</button>` : `<button class="rb" data-cmd="feed" data-fk="feed" ${tip("Your feed and AI filter")}>${ic("tune", 19)}</button>`}
     <button class="rb" data-cmd="accounts" data-fk="f:acct" aria-haspopup="menu" ${tip(name + " · " + status().text)}>${face("@acct:" + name, initials(name))}</button>
     <button class="rb" data-cmd="settings" data-fk="f:settings" ${tip("Settings")}>${ic("gear", 19)}${u.state === "ready" ? '<span class="dotu"></span>' : ""}</button></div>`;
   return h;
@@ -978,6 +993,24 @@ function checkPendingPin() {
 
 window.treo = {
   alerts() { showAlerts(true); },
+  phoneChat(path, link, image) {
+    const anchor = $('[data-cmd="phoneChat"]');
+    if (!anchor || S.loggedIn === false || !S.page.isThread || S.page.path !== path) return;
+    const id = /^\/direct\/t\/([A-Za-z0-9_]{1,128})\/*(?:[?#].*)?$/.exec(path)?.[1];
+    if (!id || link !== `https://www.instagram.com/direct/t/${id}/`) return;
+    const qr = typeof image === "string" && image.startsWith("data:image/png;base64,");
+    openPop("phoneForm", anchor, `<div class="phone-transfer">
+      <strong>Continue on your phone</strong>
+      <p>View-once and replay photos and videos open in the Instagram app.</p>
+      ${qr ? `<img src="${esc(image)}" alt="QR code for this Instagram chat">
+        <p>Scan with your camera and open Instagram with the same account.</p>` : ""}
+      <p>Only the chat link is shared. Open the message yourself in the app.</p>
+      <button class="btn" data-cmd="copyPhone">Copy chat link</button>
+      <button class="btn" data-cmd="closePhone">Done</button></div>`);
+    pop.link = link;
+    popEl.setAttribute("aria-label", "Continue on your phone");
+    $('[data-cmd="closePhone"]', popEl).focus({preventScroll:true});
+  },
   previewNote(text) {
     if (activityOpen) { activityOpen = false; render(); }
     requestAnimationFrame(() => {
@@ -1006,7 +1039,7 @@ window.treo = {
       NOTE.text = "";
       NOTE.generated = false;
     }
-    if (prevPath !== S.page.path && pop && pop.kind === "pin") closePop();
+    if ((prevPath !== S.page.path || S.loggedIn === false) && ["pin","phoneForm"].includes(pop?.kind)) closePop();
     render();
   },
   avatar(name, url) {
@@ -1047,11 +1080,15 @@ function openPop(kind, anchor, html, rect, refresh) {
 }
 function closePop(refocus) {
   if (popEl.hidden) return;
+  if (pop?.kind === "phoneForm") {
+    popEl.removeAttribute("aria-label");
+    if (S.overlay) send("endOverlay");
+  }
   if (pop && pop.kind === "noteForm") {
     if (S.overlay) send("endOverlay");
     clearTimeout(NOTE.qTimer);
     clearTimeout(NOTE.timeout);
-    if (!NOTE.sent && !NOTE.sharing) send("noteEdit", { op: "close", request: ++NOTE.request });
+    if (!NOTE.sent && !NOTE.sharing) send("noteEdit", { op: "close", request: ++NOTE.request, handoff: NOTE.handoff });
     popEl.removeAttribute("aria-label");
   }
   const a = pop && pop.anchor;
@@ -1251,7 +1288,10 @@ function noteSongHtml() {
     return `<div class="nchip"><span class="nmi">♫</span><span class="ntx"><b>${esc(NOTE.song.title)}</b><small>${esc(NOTE.song.artist)}</small></span>` +
       `<button class="ib nx" data-cmd="noteSongRemove" aria-label="Remove song" ${tip("Remove song")}>×</button></div>`;
   }
-  return `<button class="btn sm nadd" data-cmd="noteSongAdd">♫ Add a song</button>`;
+  return `<div class="nadd">
+    <button class="btn sm" data-cmd="noteSongAdd" aria-label="Add a song" title="Open Instagram’s music picker to hear and choose a song">♫ Add a song</button>
+    <button class="btn sm" data-cmd="noteSongSearch" title="Search in this sidebar without a preview" hidden>Search here</button>
+  </div><small id="noteMusicHint" hidden>Copy your text first to paste it in Instagram.</small>`;
 }
 function noteStatusHtml() {
   if (NOTE.error) return `<span class="nerr">${esc(NOTE.error)}</span>`;
@@ -1287,14 +1327,20 @@ function paintNote(part) {
   if (st) st.innerHTML = noteStatusHtml();
   $("#noteShareBtn", popEl).disabled = !noteCanShare();
   $("#noteText", popEl).readOnly = NOTE.sharing;
-  for (const n of $$("#noteSong button, #noteQ", popEl)) n.disabled = !!NOTE.busy || !NOTE.ready;
+  for (const n of $$("#noteSong button, #noteQ", popEl)) {
+    // Opening Instagram's own picker never depends on the background tab.
+    n.disabled = n.dataset.cmd === "noteSongAdd" ? NOTE.sharing : !!NOTE.busy || !NOTE.ready;
+    if (n.dataset.cmd === "noteSongSearch") n.hidden = n.disabled || !NOTE.audience;
+  }
+  const hint = $("#noteMusicHint", popEl);
+  if (hint) hint.hidden = !NOTE.text.trim();
   for (const n of $$(".ntools button, .nquick button, [data-cmd=noteDiscard]", popEl)) n.disabled = NOTE.sharing;
   $("[data-cmd=noteCopy]", popEl).disabled = !NOTE.text.trim() || NOTE.sharing;
   const anchor = liveAnchor(pop.anchor);
   if (anchor) placePop(anchor.getBoundingClientRect());
 }
-function openNoteForm(anchor, withSong) {
-  Object.assign(NOTE, { song: null, songs: null, q: "", searching: false, withSong, busy: "", error: "", audience: "", sent: false, ready: false, sharing: false });
+function openNoteForm(anchor) {
+  Object.assign(NOTE, { song: null, songs: null, q: "", searching: false, handoff: false, busy: "", error: "", audience: "", sent: false, ready: false, sharing: false });
   openPop("noteForm", anchor, noteFormHtml());
   popEl.setAttribute("aria-label", "Your note");
   $("#noteText", popEl).focus({ preventScroll: true });
@@ -1307,7 +1353,7 @@ window.treo.draftNote = (text) => {
   if (typeof text !== "string" || !text.trim() || !anchor?.getClientRects().length || S.loggedIn === false) return false;
   if (pop?.kind === "noteForm" && NOTE.sharing) return false;
   anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (pop?.kind !== "noteForm") openNoteForm(anchor, false);
+  if (pop?.kind !== "noteForm") openNoteForm(anchor);
   const field = $("#noteText", popEl), suggestion = $("#noteSuggestion", popEl);
   const draft = text.trim().replace(/\s*\n\s*/g, " ");
   if (field.value || NOTE.song || NOTE.songs) {
@@ -1374,7 +1420,6 @@ window.treo.noteEdit = (st) => {
     return;
   }
   if (st.picked) { NOTE.songs = null; NOTE.busy = ""; paintNote("song"); return; }
-  if (st.ready && NOTE.withSong && !NOTE.song) { NOTE.withSong = false; cmd("noteSongAdd"); return; }
   paintNote(JSON.stringify(NOTE.song) !== hadSong && !NOTE.songs ? "song" : undefined);
 };
 // Typing in the note and the song search.
@@ -1418,7 +1463,15 @@ function noteCmd(name, el) {
       t.focus({ preventScroll: true });
       return true;
     }
-    case "noteSongAdd": NOTE.songs = []; NOTE.q = ""; paintNote("song"); noteSearch(true); return true;
+    case "noteMusic": case "noteSongAdd":
+      if (pop?.kind === "noteForm") {
+        if (NOTE.sharing) return true;
+        NOTE.handoff = true;
+      }
+      closePop();
+      send("action", { id: "noteMusic" });
+      return true;
+    case "noteSongSearch": NOTE.songs = []; NOTE.q = ""; paintNote("song"); noteSearch(true); return true;
     case "noteSongCancel": clearTimeout(NOTE.qTimer); NOTE.songs = null; NOTE.searching = false; paintNote("song"); noteRequest("closePicker", "Closing music…"); return true;
     case "notePick": noteRequest("pick", "Adding the song…", { i: +el.dataset.i || 0 }); return true;
     case "noteSongRemove": noteRequest("removeSong", "Removing the song…"); return true;
@@ -1465,9 +1518,14 @@ function cmd(name, el) {
       if (filterOpen) $("#chatFilter")?.focus();
       break;
     case "palette": closePop(); send("palette"); break;
-    case "notes": closePop(); send("action", { id: "notes" }); break;
-    case "noteEdit": if (pop && pop.kind === "noteForm") closePop(true); else openNoteForm(el, false); break;
-    case "noteMusic": if (pop && pop.kind === "noteForm") closePop(true); else openNoteForm(el, true); break;
+    case "phoneChat":
+      if (pop?.kind === "phoneForm") closePop(true);
+      else if (S.page.isThread && S.loggedIn !== false) send("phoneChat", {path:S.page.path});
+      break;
+    case "copyPhone": if (pop?.kind === "phoneForm") { copyText(pop.link); closePop(true); } break;
+    case "closePhone": closePop(true); break;
+    case "notes": if (pop?.kind === "noteForm") NOTE.handoff = true; closePop(); send("action", { id: "notes" }); break;
+    case "noteEdit": if (pop && pop.kind === "noteForm") closePop(true); else openNoteForm(el); break;
     case "openNote": closePop(); send("openNote", { name: el.dataset.name || "" }); break;
     case "closeNote": closePop(); send("closeNote"); break;
     case "collapse": toggleSection(el.dataset.sec); break;
@@ -1545,6 +1603,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("mousedown", (e) => {
   if (popEl.hidden || popEl.contains(e.target)) return;
+  if (pop?.kind === "noteForm" && e.target.closest("[data-cmd=noteMusic]")) return;
   const a = liveAnchor(pop && pop.anchor);
   if (a && a.contains(e.target)) return; // the toggle handles it
   closePop();

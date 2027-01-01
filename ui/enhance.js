@@ -22,6 +22,7 @@
   const PICKS_KEY = "treogram-palette-recent";
   const EMOJI_KEY = "treogram-emoji-recent";
   const SPEED_KEY = "treogram-video-speed";
+  const VOLUME_KEY = "treogram-video-volume";
   const NOTES_REQUEST_KEY = "treogram-open-notes";
 
   let errors = 0;
@@ -342,9 +343,13 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
 .efoot .big{font:24px/1 "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;width:28px;text-align:center}
 .efoot .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .efoot .hint{font-size:11px;color:var(--dim)}
-.vbar{display:flex;align-items:center;gap:2px;padding:17px 7px 5px;opacity:0;transition:opacity .16s ease-out;pointer-events:none;container-type:inline-size;background:color-mix(in srgb,var(--elev) 94%,transparent);backdrop-filter:blur(16px);box-shadow:0 2px 12px #0003}
-.vbar.on{opacity:1;pointer-events:auto}
-.vb{height:28px;min-width:26px;display:flex;align-items:center;justify-content:center;border-radius:max(2px,calc(var(--radius) - 2px))}
+.vbar{display:flex;align-items:center;gap:2px;padding:17px 7px 5px;opacity:0;transform:translateY(4px);transition:opacity .16s ease-out,transform .19s cubic-bezier(.2,.8,.2,1);pointer-events:none;container-type:inline-size;background:color-mix(in srgb,var(--elev) 96%,transparent);backdrop-filter:blur(16px);box-shadow:0 2px 12px #0003}
+.vbar.on{opacity:1;transform:none;pointer-events:auto}
+.vtools{position:absolute;bottom:calc(100% - 1px);left:calc(-1 * var(--hcw));right:calc(-1 * var(--hcw));padding:5px 6px 0;background:var(--elev);border:var(--hcw) solid var(--sep);border-bottom:0;border-radius:var(--radius) var(--radius) 0 0}
+.vtools:empty,.vbar:has(.vtools:not(:empty)) [data-v=save]{display:none}
+.vbar:has(.vtools:not(:empty)){border-top-left-radius:0;border-top-right-radius:0;border-top-color:transparent}
+.vb{height:29px;min-width:26px;display:flex;align-items:center;justify-content:center;border-radius:max(2px,calc(var(--radius) - 2px));transition:background .14s,transform .14s}
+.vb:active{transform:scale(.93)}
 .vb:hover,.vb:focus-visible{background:var(--hi)}
 .vbar :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .vb[aria-pressed="true"]{color:var(--accent)}
@@ -352,14 +357,15 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
 .vtime{margin-right:auto;font-size:11px;color:var(--text);padding:0 5px;white-space:nowrap}
 .vbar input{height:18px;margin:0;background:transparent;cursor:pointer;-webkit-appearance:none;appearance:none}
 .vbar .seek{position:absolute;left:11px;right:11px;width:calc(100% - 22px);top:2px}
-.vbar .volume{width:clamp(40px,14cqi,84px);margin-right:5px}
+.vbar .volume{width:clamp(40px,14cqi,84px);touch-action:none;margin-right:5px}
 .vbar input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(var(--accent),var(--accent)) 0 0/var(--p,0%) 100% no-repeat,linear-gradient(var(--dim),var(--dim)) 0 0/var(--buffered,0%) 100% no-repeat,var(--sep)}
 .vbar input::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-3.5px;border-radius:50%;background:var(--text);border:0}
 .vbar input:disabled{opacity:.45;cursor:default}
-@container (max-width:366px){.vbar .volume{display:none}}
-@container (max-width:307px){.vbar [data-v=loop],.vbar [data-v=pip]{display:none}}
-@container (max-width:246px){.vbar .vtime{visibility:hidden;width:0;padding:0}}
-@container (max-width:176px){.vbar [data-v=full]{display:none}}
+@container (max-width:366px){.vbar [data-v=loop],.vbar [data-v=pip]{display:none}}
+@container (max-width:284px){.vbar .vtime{visibility:hidden;width:0;padding:0}}
+@container (max-width:219px){.vbar [data-v=full]{display:none}}
+@container (max-width:179px){.vbar [data-v=speed]{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
 
   let host = null, shadow = null, layer = null, varStyle = null, toastWrap = null;
@@ -417,6 +423,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
   }
   window.__treoToast = safe(toast);
   window.__treoUiVars = uiVarsCss;
+  window.__treoReduceMotion = () => look.reducedMotion;
 
   // ================================================================ editing helpers
   const TEXT_INPUT = /^(text|search|email|url|tel|number|)$/i;
@@ -502,8 +509,8 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
   // Instagram Notes: the short text/emoji note above your DM inbox. Treogram just opens
   // Instagram's own note editor reliably — the editor, audience picker and Share stay Instagram's.
   const NOTES_INBOX = /^\/direct\/inbox\/?$/;
-  const NOTE_LABEL = /^(your note|new note|leave a note|share a note|add a note|create a note|edit note|note)$/i;
-  const NOTE_PROMPT = /^(share a thought|what['’]?s new|leave a note|add a note|your note)[.?\s…]*$/i;
+  const NOTE_LABEL = /^(your note|new note|leave a (new )?note|share a note|add a note|write a note|create a note|edit note|note)$/i;
+  const NOTE_PROMPT = /^(share (a thought|a note)|what['’]?s (new|on your mind)|leave a note|add a note|write a note|your note)[.?!\s…]*$/i;
   const NATIVE_DIALOG = 'dialog[open], [role="dialog"]';
   const visible = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility === "visible";
   const labelText = (n) => (n.getAttribute("aria-label") || n.textContent || "").replace(/\s+/g, " ").trim();
@@ -517,6 +524,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
       const noteHeading = NOTE_LABEL.test(dialog.getAttribute("aria-label") || labelledBy)
         || Array.from(dialog.querySelectorAll('h1, h2, h3, [role="heading"]')).some((n) => NOTE_LABEL.test(labelText(n)));
       for (const editor of dialog.querySelectorAll('textarea, input[type="text"], [contenteditable][role="textbox"]')) {
+        if (["aria-label", "placeholder", "aria-placeholder"].some((a) => /search/i.test(editor.getAttribute(a) || ""))) continue;
         const notePrompt = ["aria-label", "placeholder", "aria-placeholder"].some((a) => NOTE_PROMPT.test(editor.getAttribute(a) || ""));
         if ((noteHeading || notePrompt) && isEditable(editor) && visible(editor)) return editor;
       }
@@ -551,18 +559,25 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
   // navigating to the inbox reloaded the page.
   let noteReq = ss.json(NOTES_REQUEST_KEY, null);
   if (noteReq && typeof noteReq !== "object") noteReq = null;
-  let notesTimer = 0;
-  function clearNoteReq() { clearTimeout(notesTimer); noteReq = null; ss.del(NOTES_REQUEST_KEY); }
+  let notesTimer = 0, musicTimer = 0;
+  function clearNoteReq() { clearTimeout(notesTimer); clearTimeout(musicTimer); noteReq = null; ss.del(NOTES_REQUEST_KEY); }
+  function activateNoteControl(button) {
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    button.focus({ preventScroll: true });
+    button.click();
+  }
   function pumpNote() {
     if (!noteReq) return;
     clearTimeout(notesTimer);
     if (document.querySelector('input[type="password"]') || now() >= (noteReq.until || 0)) {
       const stalled = NOTES_INBOX.test(location.pathname);
       clearNoteReq();
-      if (stalled) toast("Select Your note above your messages");
+      if (stalled) toast("Open Your note above Messages. If Notes aren’t available here, try the Instagram app.");
       return;
     }
     if (NOTES_INBOX.test(location.pathname)) {
+      window.__treoNoteControls?.reveal();
+      if (noteReq.music && focusMusicSearch()) { clearNoteReq(); return; }
       const editor = noteEditor();
       if (editor) {
         const music = !!noteReq.music;
@@ -570,7 +585,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
         editor.focus({ preventScroll: true });
         if (editor.isContentEditable) caretToEnd(editor);
         else editor.setSelectionRange(editor.value.length, editor.value.length);
-        if (music) setTimeout(safe(() => pickNoteMusic(editor)), 150);
+        if (music) musicTimer = setTimeout(safe(() => pickNoteMusic(editor)), 150);
         return;
       }
       // A published note opens a short menu first. Don't repeatedly click a
@@ -578,14 +593,15 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
       const replace = Array.from(document.querySelectorAll('[role="dialog"] button,[role="dialog"] [role="button"]'))
         .find((b) => visible(b) && /^(leave a new note|new note|change note|edit note|update note|replace note)$/i.test(labelText(b)));
       if (replace && !noteReq.replaced) { noteReq.replaced = true; replace.click(); }
-      else if (!noteReq.clicked && !document.querySelector(NATIVE_DIALOG)) {
+      else if (!noteReq.clicked && !Array.from(document.querySelectorAll(NATIVE_DIALOG)).some(visible)) {
         const btn = findNoteButton();
-        if (btn) { noteReq.clicked = true; btn.click(); }
+        if (btn && !btn.matches(':disabled,[aria-disabled="true"]')) { noteReq.clicked = true; activateNoteControl(btn); }
       }
     }
     notesTimer = setTimeout(safe(pumpNote), 200);
   }
   function openNotes(opts) {
+    clearNoteReq();
     clearNoteOpen();
     noteReq = { until: now() + 7000, music: !!(opts && opts.music) };
     ss.set(NOTES_REQUEST_KEY, JSON.stringify(noteReq));
@@ -601,32 +617,34 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
 
   // Music for your note: Instagram's own song picker ("Add song" under the note's text box).
   // Treogram opens it and puts the cursor in "Search music"; choosing and Share stay Instagram's.
-  const ADD_SONG = /^(add (a )?(song|music)|music)$/i;
-  function noteMusicButton() {
-    for (const n of document.querySelectorAll('[role="button"], button')) {
-      if (ADD_SONG.test(labelText(n)) && visible(n) && !n.matches(':disabled, [aria-disabled="true"]')) return n;
-    }
-    return null;
+  function focusMusicSearch(previous) {
+    const search = window.__treoNoteControls?.search(previous);
+    if (!search || !visible(search)) return false;
+    search.scrollIntoView({ block: "nearest", inline: "nearest" });
+    search.focus({ preventScroll: true });
+    return document.activeElement === search;
   }
   function pickNoteMusic(editor, tries = 0) {
-    editor = editor || noteEditor();
-    if (!editor) { openNotes({ music: true }); return; }
-    if (!editor.isConnected || !NOTES_INBOX.test(location.pathname)) return;
-    const btn = noteMusicButton();
+    if (!NOTES_INBOX.test(location.pathname)) return;
+    window.__treoNoteControls?.reveal();
+    if (focusMusicSearch()) return;
+    if (!editor.isConnected || !visible(editor)) editor = noteEditor();
+    if (!editor) return;
+    const btn = window.__treoNoteControls?.musicButton(editor);
     if (!btn) {
-      if (tries < 14) setTimeout(safe(() => pickNoteMusic(editor, tries + 1)), 150);
-      else toast("Instagram didn't show its Add song button — try again in a moment");
+      if (tries < 20) musicTimer = setTimeout(safe(() => pickNoteMusic(editor, tries + 1)), 150);
+      else toast("Instagram hasn’t shown a music option for this note. Try the Instagram mobile app.");
       return;
     }
-    btn.click();
+    const previous = new Set(Array.from(document.querySelectorAll("input,[role=searchbox]")).filter(visible));
+    activateNoteControl(btn);
     let waits = 0;
     const focusSearch = () => {
-      const search = Array.from(document.querySelectorAll("input[aria-label], input[placeholder]"))
-        .find((i) => /search music/i.test(i.getAttribute("aria-label") || i.getAttribute("placeholder") || "") && visible(i));
-      if (search) search.focus({ preventScroll: true });
-      else if (++waits < 15) setTimeout(safe(focusSearch), 150);
+      if (!NOTES_INBOX.test(location.pathname) || focusMusicSearch(previous)) return;
+      if (++waits < 25) musicTimer = setTimeout(safe(focusSearch), 150);
+      else if (btn.isConnected && visible(btn)) toast("If the picker hasn’t opened, choose Add music in Instagram or use the mobile app.");
     };
-    setTimeout(safe(focusSearch), 150);
+    focusSearch();
   }
 
   // Open the native viewer for replies, reactions and song playback. Leave all
@@ -651,12 +669,13 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
       return;
     }
     if (NOTES_INBOX.test(location.pathname)) {
+      window.__treoNoteControls?.reveal();
       const want = noteOpen.name.replace(/\s+/g, " ").trim().toLowerCase();
       const matches = trayItems().filter((t) => !t.you && t.name.toLowerCase() === want);
       if (matches.length) {
         clearNoteOpen();
         if (matches.length > 1) toast("More than one person has this name. Select their note in Messages.");
-        else matches[0].button.click();
+        else activateNoteControl(matches[0].button);
         return;
       }
     }
@@ -783,6 +802,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
     const v = e.target;
     if (v?.tagName !== "VIDEO") return;
     if (!isPlaybackVideo(v)) { restorePlayback(v); return; }
+    applyVolumeLimit(v);
     if (rated.has(v)) return;
     rated.add(v);
     const s = wantedSpeed();
@@ -816,9 +836,94 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
   const VEVENTS = ["timeupdate", "play", "pause", "ratechange", "volumechange", "durationchange", "loadedmetadata", "emptied", "progress"];
   const onVideoEvent = safe(() => updateBar());
 
+  // Instagram can mount a muted clip at full volume or recycle a video
+  // element between Reels. A remembered level can only reduce autoplay sound.
+  let volumeLimit = Number(ss.get(VOLUME_KEY));
+  if (!(volumeLimit > 0 && volumeLimit <= 1)) volumeLimit = 0;
+  const volumeLimits = new WeakMap();
+  const volumeSource = v => v.src || v.currentSrc;
+  function applyVolumeLimit(v) {
+    if (!look.videoControls || !volumeLimit || !isPlaybackVideo(v)) return;
+    const source = volumeSource(v), prior = volumeLimits.get(v);
+    if (prior?.source === source && prior.limit === volumeLimit) return;
+    volumeLimits.set(v, { source, limit: volumeLimit });
+    if (v.volume > volumeLimit) v.volume = volumeLimit;
+  }
+
+  let volumeDrag = null, volumeRetry = 0;
+  function cancelVolumeRetry() {
+    clearTimeout(volumeRetry);
+    volumeRetry = 0;
+  }
+  function volumeTarget(v) {
+    return look.videoControls && !document.hidden && isPlaybackVideo(v) && v.isConnected && visibleArea(v) > 0 &&
+      v.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false;
+  }
+  function setVolume(v, level, muteOnly = false) {
+    if (!volumeTarget(v)) return;
+    cancelVolumeRetry();
+    const source = volumeSource(v), path = location.pathname;
+    if (level > 0 && !muteOnly && level !== volumeLimit) {
+      volumeLimit = level;
+      ss.set(VOLUME_KEY, String(level));
+    }
+    function apply() {
+      // Set the gain before unmuting to avoid a burst at the old level.
+      if (!level && !v.muted) v.muted = true;
+      if (!muteOnly && v.volume !== level) v.volume = level;
+      if (level && v.muted) v.muted = false;
+    }
+    apply();
+    // One bounded reconciliation for a player that writes its old state back
+    // on the first volumechange. Never chase a new clip or a later user action.
+    const start = performance.now();
+    volumeRetry = setTimeout(safe(() => {
+      volumeRetry = 0;
+      if (performance.now() - start > 200 || !volumeTarget(v) ||
+          source !== volumeSource(v) || path !== location.pathname || vb.v !== v) return;
+      if (v.muted !== (level === 0) || (!muteOnly && v.volume !== level)) apply();
+      updateBar();
+    }), 60);
+    updateBar();
+  }
   function toggleMute(v) {
-    if (v.volume === 0) { v.volume = 0.5; v.muted = false; }
-    else v.muted = !v.muted;
+    if (!v.muted && v.volume) setVolume(v, 0, true);
+    else setVolume(v, Math.min(v.volume || volumeLimit || 0.5, volumeLimit || 1));
+  }
+
+  function bindVolume(input) {
+    // Handle the initial press ourselves. Instagram can cancel the browser's
+    // default range drag, so waiting for "input" alone loses the first click.
+    function adjust(e) {
+      const drag = volumeDrag;
+      if (!drag || e.pointerId !== drag.id || vb.drag !== input || drag.v !== vb.v ||
+          drag.source !== volumeSource(drag.v) || drag.path !== location.pathname) return;
+      const rect = input.getBoundingClientRect();
+      const thumb = 11; // Keep the slider's two end stops at the thumb centers.
+      if (rect.width <= thumb) return;
+      const value = clamp((e.clientX - rect.left - thumb / 2) / (rect.width - thumb), 0, 1);
+      input.value = String(Math.round(value * 100));
+      setVolume(drag.v, input.valueAsNumber / 100);
+      keepBar();
+    }
+    on(input, "pointerdown", e => {
+      if (!e.isPrimary || e.button !== 0 || !volumeTarget(vb.v)) return;
+      e.preventDefault();
+      input.setPointerCapture(e.pointerId);
+      input.focus({ preventScroll: true });
+      volumeDrag = { v: vb.v, id: e.pointerId, source: volumeSource(vb.v), path: location.pathname };
+      vb.drag = input;
+      adjust(e);
+    });
+    on(input, "pointermove", adjust);
+    // Keyboard and assistive technology use the native range events.
+    for (const event of ["input", "change"]) on(input, event, e => {
+      e.stopPropagation();
+      if (!volumeDrag && vb.v) { setVolume(vb.v, input.valueAsNumber / 100); keepBar(); }
+    });
+  }
+  for (const event of ["pointerdown", "keydown", "wheel", "scroll", "blur", "pointercancel"]) {
+    on(window, event, cancelVolumeRetry, { capture: true, passive: true });
   }
 
   async function fullScreen(v) {
@@ -845,6 +950,8 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
       + `<button class="vb" data-v="pip" title="Picture in picture">${icon("pip")}</button>`
       + `<button class="vb" data-v="save" title="Download video…">${icon("save")}</button>`
       + `<button class="vb" data-v="full" title="Full screen (F)">${icon("full")}</button>`;
+    vb.tools = el("div", "vtools");
+    b.prepend(vb.tools);
     vb.parts = {
       play: b.querySelector("[data-v=play]"), seek: b.querySelector(".seek"), time: b.querySelector(".vtime"),
       volume: b.querySelector(".volume"), save: b.querySelector("[data-v=save]"), full: b.querySelector("[data-v=full]"),
@@ -880,16 +987,14 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
       if (e.target.closest("[data-v=speed]") && vb.v) { e.preventDefault(); changeSpeed(vb.v, stepSpeed(vb.v, -1), true); }
     }));
     const seek = vb.parts.seek;
-    for (const input of [seek, vb.parts.volume]) {
-      input.addEventListener("pointerdown", () => { vb.drag = input; });
-    }
-    vb.parts.volume.addEventListener("input", safe(() => {
-      const v = vb.v;
-      if (!isPlaybackVideo(v)) return;
-      v.volume = Number(vb.parts.volume.value) / 100;
-      v.muted = v.volume === 0;
-      updateBar(); keepBar();
-    }));
+    seek.addEventListener("pointerdown", () => { vb.drag = seek; });
+    bindVolume(vb.parts.volume);
+    // Once a slider or button is focused, page keyboard shortcuts stand down.
+    on(b, "keydown", e => {
+      if (e.key !== "m" || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat && isPlaybackVideo(vb.v)) { toggleMute(vb.v); keepBar(); }
+    });
     seek.addEventListener("input", safe(() => {
       const v = vb.v;
       if (isPlaybackVideo(v) && isFinite(v.duration) && v.duration > 0) v.currentTime = (seek.value / 1000) * v.duration;
@@ -949,6 +1054,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
     const bottom = Math.min(r.bottom, innerHeight), top = Math.max(r.top, 0);
     const width = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
     if (width < 200 || bottom - top < 76) { hideBar(); return; }
+    window.__treoFeed?.player(bottom - top >= 137 ? v : null, vb.tools);
     const s = vb.el.style;
     s.left = `${Math.round(Math.max(r.left, 0) + 8)}px`;
     s.width = `${Math.round(width - 16)}px`;
@@ -958,10 +1064,13 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
     if (vb.v === v) return;
     unbindBar();
     vb.v = v;
+    applyVolumeLimit(v);
     for (const t of VEVENTS) v.addEventListener(t, onVideoEvent);
   }
   function unbindBar() {
     if (!vb.v) return;
+    volumeDrag = null;
+    cancelVolumeRetry();
     for (const t of VEVENTS) vb.v.removeEventListener(t, onVideoEvent);
     vb.v = null;
   }
@@ -979,6 +1088,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
     clearTimeout(vb.hideT);
     vb.shown = false; vb.drag = false;
     if (vb.el) { vb.el.classList.remove("on"); vb.el.inert = true; }
+    window.__treoFeed?.player(null, null);
     unbindBar();
   }
   function keepBar() {
@@ -1019,6 +1129,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
     if (!vb.raf) vb.raf = requestAnimationFrame(safe(hoverCheck));
   }, { capture: true, passive: true });
   for (const evt of ["pointerup", "pointercancel", "blur"]) on(window, evt, () => {
+    volumeDrag = null;
     if (vb.drag) { vb.drag = false; updateBar(); }
   }, true);
   const replace = () => { if (vb.shown && !vb.posRaf) vb.posRaf = requestAnimationFrame(safe(placeBar)); };
@@ -1931,7 +2042,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
       case "media": media("toggle"); break;
       case "bookmark": bookmark(); break;
       case "notes": openNotes(); break;
-      case "noteMusic": pickNoteMusic(); break;
+      case "noteMusic": openNotes({ music: true }); break;
       case "noteEmoji": {
         const editor = noteEditor();
         if (editor) openEmoji(editor, saveRange(editor));
@@ -1950,7 +2061,7 @@ kbd{font:500 11px/1 var(--font);color:var(--sub);border:var(--hcw) solid var(--s
   }
   // Hub → page: run a page-side action picked from the sidebar, palette or tray.
   // Only actions the page itself performs; everything else lives in the hub.
-  const PAGE_ACTIONS = new Set(["pip", "emoji", "media", "bookmark", "notes"]);
+  const PAGE_ACTIONS = new Set(["pip", "emoji", "media", "bookmark", "notes", "noteMusic"]);
   window.__treoRun = safe((id) => { if (PAGE_ACTIONS.has(id)) runAction(id); });
 
   on(window, "keydown", (e) => {

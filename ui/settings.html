@@ -2372,8 +2372,10 @@ if (!HAS_IPC) setTimeout(() => {
   const demo = {
     cfg: cfgDemo, version: "0.2.0", builtinThemes: BUILTIN(),
     sounds: {
-      message: [["bell", "Bell"], ["soft", "Soft"], ["warm", "Warm"], ["pop", "Pop"], ["chime", "Chime"], ["bubble", "Bubble"], ["marimba", "Marimba"], ["glass", "Glass"], ["pluck", "Pluck"], ["none", "No sound"]],
-      call: [["ring-soft", "Soft ring"], ["ring-marimba", "Marimba ring"], ["ring-pulse", "Pulse"], ["ring-dream", "Dream"], ["none", "No sound"]],
+      message: [["bell", "Bell"], ["soft", "Soft"], ["warm", "Warm"], ["pop", "Pop"], ["chime", "Chime"], ["bubble", "Bubble"], ["marimba", "Marimba"], ["glass", "Glass"], ["pluck", "Pluck"],
+        ["wood", "Wood tap"], ["cork", "Cork"], ["paper", "Paper flick"], ["halo", "Halo"], ["sonar", "Sonar"], ["tick", "Key click"], ["none", "No sound"]],
+      call: [["ring-soft", "Soft ring"], ["ring-marimba", "Marimba ring"], ["ring-pulse", "Pulse"], ["ring-dream", "Dream"],
+        ["ring-harbor", "Harbor"], ["ring-orbit", "Orbit"], ["ring-switchboard", "Switchboard"], ["ring-knock", "Knock"], ["none", "No sound"]],
       custom: clone(custom),
     },
     actions,

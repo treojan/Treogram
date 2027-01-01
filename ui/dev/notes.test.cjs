@@ -49,6 +49,7 @@ async function fixture(t, sidebar = false) {
     ? r.fulfill({ contentType: "text/html", body: sidebar ? ui("sidebar.html") : inbox }) : r.abort());
   await p.addInitScript(() => {
     window.__TREO_ROLE = "main";
+    window.__TREO_DEBUG = true;
     window.messages = [];
     window.ipc = { postMessage: (s) => window.messages.push(JSON.parse(s)) };
   });
@@ -183,4 +184,71 @@ test("AI suggestions do not share or overwrite drafts, and signing out clears th
   await p.evaluate(() => window.treo.render({ cfg: {}, loggedIn: true }));
   await p.locator(".note.you").click();
   assert.equal(await p.locator("#noteText").inputValue(), "");
+});
+
+test("Add a song and the music shortcut open native music even when the hidden editor is unavailable", async (t) => {
+  const p = await fixture(t, true);
+  await p.locator(".nmus").click();
+  assert.deepEqual(await p.evaluate(() => window.messages.at(-1)), { t: "action", id: "noteMusic" });
+  await p.locator(".note.you").click();
+  const add = p.getByRole("button", { name: "Add a song", exact: true });
+  assert.equal(await add.isEnabled(), true);
+  await p.evaluate(() => window.treo.noteEdit({ request: window.messages.at(-1).request, error: "Unavailable", open: false }));
+  await p.locator("#noteText").fill("Keep this draft");
+  await add.click();
+  const [close, open] = await p.evaluate(() => window.messages.slice(-2));
+  assert.ok(close.op === "close" && close.handoff);
+  assert.deepEqual(open, { t: "action", id: "noteMusic" });
+  await p.locator(".note.you").click();
+  assert.equal(await p.locator("#noteText").inputValue(), "Keep this draft");
+  await p.evaluate(() => window.treo.noteEdit({ request: window.messages.at(-1).request, ready: true, open: true, audience: "Friends" }));
+  await p.getByText("Search here", { exact: true }).click();
+  assert.equal(await p.evaluate(() => window.messages.at(-1).op), "search");
+});
+
+test("the native picker stays on screen and accepts typing inside the normally hidden inbox column", async (t) => {
+  const p = await fixture(t);
+  await p.evaluate(() => {
+    const inbox = document.createElement("section");
+    inbox.id = "column";
+    inbox.style.cssText = "width:390px;height:96vh";
+    document.body.appendChild(inbox);
+    inbox.appendChild(document.querySelector("ul"));
+    inbox.insertAdjacentHTML("beforeend", '<input id="inboxSearch" placeholder="Search"><div role="button" style="height:60px"><img><div>June</div><div>Hi</div></div>');
+    document.querySelector("#mine").onclick = () => {
+      inbox.insertAdjacentHTML("beforeend", '<div role="dialog"><textarea placeholder="Write a note"></textarea><button id="add"><svg width="20" height="20"><title>Add music to your note</title></svg></button></div>');
+      document.querySelector("#add").onclick = () => {
+        window.opens++;
+        inbox.insertAdjacentHTML("beforeend", '<div role="dialog"><input type="search" placeholder="Search" id="music"><button id="choose">Choose</button></div>');
+        document.querySelector("#choose").onclick = () => { window.chosen = true; };
+      };
+    };
+  });
+  await p.waitForSelector("#column[data-treo-off]", { state: "attached" });
+  await p.evaluate(() => window.__treoNotes({ music: true }));
+  await p.waitForFunction(() => document.activeElement?.id === "music");
+  await p.keyboard.type("test");
+  await p.waitForTimeout(550); // allow another background layout pass
+  assert.equal(await p.locator("#inboxSearch").inputValue(), "");
+  assert.equal(await p.locator("#music").inputValue(), "test");
+  assert.ok((await p.locator("#music").boundingBox()).x >= 0);
+  await p.locator("#choose").click();
+  assert.deepEqual(await p.evaluate(() => [window.chosen, window.opens, window.shares]), [true, 1, 0]);
+});
+
+test("friend Notes are visible, and unavailable music offers a fallback instead of clicking other controls", async (t) => {
+  const p = await fixture(t);
+  await p.clock.install();
+  await p.evaluate(() => {
+    document.querySelector("ul").setAttribute("data-treo-off", "");
+    document.body.insertAdjacentHTML("beforeend", '<button id="other">Music</button>');
+    document.querySelector("#other").onclick = () => { window.otherClicked = true; };
+    window.__treoOpenNote("June");
+  });
+  assert.ok((await p.locator("#friend").boundingBox()).x >= 0);
+  assert.equal(await p.evaluate(() => window.viewed), true);
+  await p.evaluate(() => window.__treoRun("noteMusic"));
+  await p.clock.runFor(3900);
+  assert.match(await p.evaluate(() => window.__treoShadow.querySelector(".toast")?.textContent), /mobile app/);
+  assert.equal(await p.evaluate(() => window.otherClicked), undefined);
 });

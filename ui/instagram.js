@@ -604,7 +604,7 @@
   // The sidebar edits your note without showing Instagram's full-page editor: this tab (normally
   // the hidden one) drives Instagram's own editor — text box, "Add song" picker, Share — and
   // reports what it sees with { type: "noteEdit" } messages. Instagram does the posting.
-  const NE_PROMPT = /^(share a thought|what['’]?s new|leave a note|add a note|your note)[.?\s…]*$/i;
+  const NE_PROMPT = /^(share (a thought|a note)|what['’]?s (new|on your mind)|leave a note|add a note|write a note|your note)[.?!\s…]*$/i;
   const NE_NEW = /^(leave a new note|new note|change note|edit note|update note|replace note)$/i;
   const NE = { queue: Promise.resolve(), rows: [], seq: 0, editor: null, picker: null };
   const sleep = (t) => new Promise((r) => setTimeout(r, t));
@@ -628,6 +628,9 @@
     return null;
   }
   const neText = (ed) => String((ed.value ?? ed.innerText) || "").trim();
+  const neLabels = (n) => [n.innerText, n.getAttribute("aria-label"), n.getAttribute("title"),
+    n.querySelector("svg")?.getAttribute("aria-label"), n.querySelector("svg title")?.textContent]
+    .filter(Boolean).map((s) => clean(s, 100));
   const neButton = (panel, re) => panel && Array.from(panel.querySelectorAll('button, [role="button"]')).find((b) =>
     shown(b) && [b.innerText, b.getAttribute("aria-label"), b.querySelector("svg")?.getAttribute("aria-label")].some((s) => s && re.test(s.trim())));
   const neShare = (panel) => neButton(panel, /^share$/i);
@@ -640,10 +643,45 @@
     }
     return null;
   }
-  function neSearchInput() {
-    return Array.from(document.querySelectorAll("input[aria-label], input[placeholder]"))
-      .find((i) => /search music/i.test(i.getAttribute("aria-label") || i.getAttribute("placeholder") || "") && shown(i)) || null;
+  const MUSIC_ACTION = /^(?:(?:add|choose|pick|select|find|search for) (?:a )?)?(?:music|song|track)(?: to (?:your |this )?note)?[.…]*$/i;
+  function neMusicButton(ed) {
+    const stop = ed.closest('dialog,[role="dialog"]') || nePanel(ed) || ed.closest('main,[role="main"]');
+    for (let box = ed.parentElement; box; box = box.parentElement) {
+      if (box !== stop && box.querySelector('a[href^="/direct/t/"]')) break;
+      for (const b of box.querySelectorAll('button,[role="button"],[tabindex="0"]')) {
+        if (b === ed || b.contains(ed) || b.closest('nav, [role="navigation"]') ||
+            !shown(b) || getComputedStyle(b).visibility !== "visible" || b.matches(':disabled,[aria-disabled="true"]')) continue;
+        if (neLabels(b).some((label) => MUSIC_ACTION.test(label))) return b;
+      }
+      if (box === stop || box === document.body) break;
+    }
+    return null;
   }
+  function neSearchInput(previous) {
+    const inputs = Array.from(document.querySelectorAll('input:not([type="password"]),[role="searchbox"][contenteditable]'))
+      .filter((i) => shown(i) && !i.disabled && !i.readOnly && getComputedStyle(i).visibility === "visible");
+    const labels = (i) => [i.getAttribute("aria-label"), i.getAttribute("placeholder"), i.getAttribute("aria-placeholder")].filter(Boolean);
+    const music = inputs.find((i) => labels(i).some((s) => /\bsearch\b.*\b(music|songs?|artists?|audio|tracks?)\b|\bmusic search\b/i.test(s)));
+    if (music) return music;
+    // The inbox also has a Search field. Accept a generic field only when the
+    // picker opened it, or when a dialog labels it as a music search.
+    return inputs.find((i) => {
+      const panel = i.closest('dialog,[role="dialog"]');
+      if (!panel || !labels(i).some((s) => /^search[.\s…]*$/i.test(s))) return false;
+      return i === NE.picker || (previous && !previous.has(i)) || /music|songs?/i.test(panel.getAttribute("aria-label") || panel.querySelector("h1,h2,h3,[role=heading]")?.textContent || "");
+    }) || null;
+  }
+  // The visible view can use the same controls as the sidebar without needing
+  // the background tab, a Share button, or a particular audience label.
+  let nativeNotes = false;
+  window.__treoNoteControls = {
+    musicButton: neMusicButton, search: neSearchInput,
+    reveal() {
+      if (ROLE !== "main" || !/^\/direct\/inbox\/?$/.test(location.pathname)) return;
+      nativeNotes = true;
+      for (const el of document.querySelectorAll("[data-treo-off]")) el.removeAttribute("data-treo-off");
+    },
+  };
   // The song attached in the editor: the sound-wave icon's block (title, artist).
   function neSong(panel, ed) {
     if (!neRemove(panel)) return null;
@@ -719,11 +757,13 @@
     let input = neSearchInput();
     if (input && input === NE.picker) return input;
     if (input || neEditor() !== ed) throw new Error("Reopen the note editor before choosing a song.");
-    const add = neButton(nePanel(ed), /^add (a )?(song|music)$/i);
+    const add = neMusicButton(ed);
     if (!add) throw new Error("Instagram's Add song button isn't available");
+    const previous = new Set(document.querySelectorAll("input,[role=searchbox]"));
     add.click();
-    input = await until(neSearchInput, 5000);
+    input = await until(() => neSearchInput(previous), 5000);
     if (!input) throw new Error("Instagram's song search didn't open");
+    if (!(input instanceof HTMLInputElement)) throw new Error("Use Add a song to search directly in Instagram.");
     NE.picker = input;
     return input;
   }
@@ -995,7 +1035,10 @@
     }
     // Messages pages: Treogram's sidebar shows the chat list, so move Instagram's list
     // off-screen (it stays alive there so Treogram can open chats through it).
-    if (/^\/direct\//.test(location.pathname) && !document.querySelector(`[${OFF}]`)) {
+    // A note viewer or its music picker can be rendered inside this column.
+    // Leave the native inbox usable until the next navigation.
+    if (!/^\/direct\/inbox\/?$/.test(location.pathname)) nativeNotes = false;
+    if (!nativeNotes && /^\/direct\//.test(location.pathname) && !document.querySelector(`[${OFF}]`)) {
       const first = collectRows().find((r) => r.el.getBoundingClientRect().left >= 0);
       if (first) {
         let col = first.el;

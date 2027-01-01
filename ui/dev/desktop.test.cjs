@@ -42,6 +42,91 @@ const state = {
 };
 const last = p => p.evaluate(() => log.at(-1));
 
+test("phone handoff requests the current chat and clears the QR on navigation", async t => {
+  const p = await fixture(t,"sidebar",280);
+  const page = {path:"/direct/t/987/",chat:"Jay",isThread:true};
+  const code = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await p.evaluate(s => treo.render(s),{...state,page});
+  await p.getByRole("button",{name:"Open on phone"}).click();
+  assert.deepEqual(await last(p),{t:"phoneChat",path:page.path});
+  const show = () => p.evaluate(({page, code}) => treo.phoneChat(page.path, "https://www.instagram.com"+page.path, code), {page,code});
+  await show();
+  const img = p.locator(".phone-transfer img");
+  await img.waitFor();
+  assert.equal(await img.getAttribute("src"), code);
+  assert.ok(await p.locator("#pop").evaluate(n => n.scrollWidth <= n.clientWidth));
+  await p.evaluate(s => treo.render(s),{...state,page:{...page,path:"/direct/t/988/"}});
+  await show();
+  assert.equal(await img.count(),0);
+  await p.evaluate(s => treo.render(s),state);
+  assert.equal(await p.locator('[data-cmd="phoneChat"]').count(),0);
+});
+
+test("Reel actions track the current video and regroup with playback on home", async t => {
+  const p = await browser.newPage({viewport:{width:850,height:680}});
+  const errors = [];
+  p.on("pageerror", e => errors.push(e.message));
+  p.setDefaultTimeout(4000);
+  t.after(async () => { await p.close(); assert.deepEqual(errors, []); });
+  await p.addInitScript({content:"const original=Element.prototype.attachShadow;Element.prototype.attachShadow=function(){return original.call(this,{mode:'open'})};"+
+    "window.__TREO_ROLE='main';window.__TREO_DEBUG=true;window.__treoSavePost=n=>window.selected=n.id;\n"+
+    ["enhance","feed"].map(n=>ui(n+".js")).join("\n;\n")});
+  const clip = n => `<section role="listitem"><div class="crop"><video muted id="v${n}"></video></div><a href="/reel/post${n}/">Creator ${n}</a></section>`;
+  const html = `<!doctype html><style>
+    body{margin:0;background:#101015;color:white;font:15px system-ui}section,article{position:relative;width:368px;margin:auto}
+    section{height:680px;transform:translateZ(0);overflow:hidden}
+    .crop{overflow:hidden}video{width:100%;height:650px;display:block;border-radius:12px;background:linear-gradient(155deg,#523858,#294764 57%,#162338)}
+    a{color:white;position:absolute;left:20px;bottom:56px}article video{height:480px}
+    </style><div class="scroller" style="overflow-y:auto;height:680px">${clip(1)}${clip(2)}</div>`;
+  await p.route("**/*",r=>r.fulfill({contentType:"text/html",body:html}));
+  await p.goto("http://127.0.0.1/reel/post1/");
+  const rail = p.locator("html > treo-feed[data-float=reel]:not([data-away])");
+  const click = (group,name) => group.getByRole("button",{name,exact:true}).click();
+  await rail.waitFor();
+  assert.deepEqual(await rail.locator("button").allTextContents(),["Super like","Super dislike","Download","Your feed"]);
+  const r = await rail.boundingBox(), v = await p.locator("#v1").boundingBox();
+  assert.ok(r.x > v.x+v.width && r.height > r.width);
+  if (process.env.TREO_SHOTS) await p.screenshot({animations:"disabled",path:path.join(process.env.TREO_SHOTS,"rail.png")});
+  await click(rail,"Super like");
+  assert.equal(await rail.locator(".up").getAttribute("aria-pressed"),"true");
+  await p.evaluate(() => {
+    document.querySelector(".scroller").scrollTop = 680;
+    history.replaceState({},"","/reels/post2/");
+  });
+  await rail.locator('.up[aria-pressed="false"]').waitFor();
+  await click(rail,"Download media");
+  assert.equal(await p.evaluate(()=>window.selected),"v2");
+  await click(rail,"Tune feed");
+  await p.getByRole("combobox",{name:"AI content"}).waitFor();
+  await p.keyboard.press("Escape");
+  await click(rail,"Super dislike");
+  await p.getByRole("button",{name:"Undo",exact:true}).click();
+  await p.setViewportSize({width:375,height:512});
+  await rail.waitFor();
+  await p.waitForFunction(() => {
+    const rect = document.querySelector('html > treo-feed[data-float=reel]:not([data-away])')?.getBoundingClientRect();
+    return rect && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  });
+  const small = await rail.boundingBox();
+  assert.ok(small.x >= 0 && small.x + small.width <= 375 && small.y + small.height <= 512);
+  await p.evaluate(() => {
+    history.pushState({},"","/");
+    document.body.innerHTML='<article><video muted id="home"></video><a href="/p/xx/">Creator 3</a></article>';
+  });
+  await p.locator("article treo-feed").waitFor();
+  await p.locator("#home").hover();
+  const bar = p.locator(".vbar.on");
+  await bar.locator(".vtools treo-feed").waitFor();
+  if (process.env.TREO_SHOTS) await p.screenshot({animations:"disabled",path:path.join(process.env.TREO_SHOTS,"player.png")});
+  await click(bar,"Download media");
+  assert.equal(await p.evaluate(()=>window.selected),"home");
+  await click(bar,"Super like");
+  await bar.locator('.up[aria-pressed="true"]').waitFor();
+  await p.mouse.move(1,500);
+  await p.locator('article treo-feed .up[aria-pressed="true"]').waitFor();
+  assert.equal(await rail.count(),0);
+});
+
 test("uninstall confirmation allows cancellation and keeps user data by default", async t => {
   const p = await fixture(t,"../installer/ui/setup",880, html => html.replace("/*__INIT__*/null",
     JSON.stringify({mode:"uninstall",dir:"C:\\Programs\\Treogram",version:"0.2.0"})));

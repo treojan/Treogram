@@ -284,6 +284,35 @@ fn thread_id(path: &str) -> Option<&str> {
     (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some(id)
 }
 
+// The phone opens the current Instagram conversation. Encode only its canonical
+// path locally. No message contents, login data, URL parameters or remote service.
+fn phone_link(path: &str) -> Option<String> {
+    let clean = path.split(['?', '#']).next()?.trim_end_matches('/');
+    let id = thread_id(clean)?;
+    if id.len() > 128 || clean != format!("/direct/t/{id}") { return None; }
+    Some(format!("{IG}/direct/t/{id}/"))
+}
+
+fn phone_qr(link: &str) -> Option<String> {
+    use qrcodegen::{QrCode, QrCodeEcc};
+    let qr = QrCode::encode_text(link, QrCodeEcc::Medium).ok()?;
+    let size = qr.size() + 8; // white quiet zone of four modules per side
+    let mut pixels = Vec::with_capacity((size * size) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            pixels.push(if qr.get_module(x - 4, y - 4) { 0 } else { 255 });
+        }
+    }
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, size as u32, size as u32);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(&pixels).ok()?;
+    writer.finish().ok()?;
+    Some(format!("data:image/png;base64,{}", b64_enc(&bytes)))
+}
+
 fn unread_from_title(title: &str) -> u32 {
     title
         .strip_prefix('(')
@@ -372,6 +401,16 @@ fn b64_enc(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_handoff_only_encodes_the_conversation() {
+        let link = phone_link("/direct/t/12345/?token=private#item").unwrap();
+        assert_eq!(link, "https://www.instagram.com/direct/t/12345/");
+        assert!(phone_qr(&link).unwrap().starts_with("data:image/png;base64,iVBOR"));
+        for bad in ["/direct/t/", "/direct/t/123/item/4", "/direct/t/../", "/direct/inbox/", "//other.example"] {
+            assert!(phone_link(bad).is_none());
+        }
+    }
 
     #[test]
     fn distinct_senders_and_messages_are_preserved() {
@@ -2132,6 +2171,15 @@ impl App {
                 }
             }
             "go" => self.navigate(&s("path")),
+            "phoneChat" => {
+                if !self.main_on_ig() || self.page_path != s("path") { return; }
+                let Some(link) = phone_link(&self.page_path) else { return };
+                let image = phone_qr(&link);
+                self.expand_sidebar();
+                let _ = self.sidebar.evaluate_script(&format!(
+                    "window.treo?.phoneChat({},{},{})", json!(self.page_path), json!(link), json!(image)
+                ));
+            }
             "endOverlay" => {
                 self.sidebar_overlay = false;
                 self.sidebar_preview = None;
@@ -2202,6 +2250,9 @@ impl App {
                     Some(w) if self.watcher_logged_in != Some(false) => {
                         let _ = w.evaluate_script(&js);
                     }
+                    // Without a watcher, the sidebar was using the visible editor.
+                    // Keep it open for Instagram's native picker during a handoff.
+                    _ if op == "close" && v["handoff"] == true => {}
                     _ => {
                         let _ = self.main.evaluate_script(&js);
                     }

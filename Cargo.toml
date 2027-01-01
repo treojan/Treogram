@@ -50,6 +50,7 @@ ed25519-dalek = { version = "2.2", default-features = false, features = ["std", 
 sha2 = "0.10"
 base64 = "0.22"
 winreg = "0.56.0"
+qrcodegen = "1.8.0"
 
 [profile.release]
 opt-level = 3
